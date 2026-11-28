@@ -9,6 +9,7 @@ struct SettingsView: View {
             Form {
                 myScheduleSection
                 notificationsSection
+                specialDayAlertsSection
                 overrideSection
                 appearanceSection
                 aboutSection
@@ -38,11 +39,7 @@ struct SettingsView: View {
 
     private var notificationsSection: some View {
         Section {
-            Toggle("End-of-period heads-up", isOn: Binding(
-                get: { model.prefs.blockEndEnabled },
-                set: { newValue in
-                    model.setNotificationFeatureEnabled(\.blockEndEnabled, newValue)
-                }))
+            Toggle("End-of-period heads-up", isOn: featureBinding(\.blockEndEnabled))
 
             if model.prefs.blockEndEnabled {
                 Stepper(model.prefs.blockEndLeadMinutes == 0
@@ -52,21 +49,6 @@ struct SettingsView: View {
                             get: { model.prefs.blockEndLeadMinutes },
                             set: { newValue in model.updatePrefs { $0.blockEndLeadMinutes = newValue } }),
                         in: 0...15)
-            }
-
-            Toggle("Morning alert on special days", isOn: Binding(
-                get: { model.prefs.morningEnabled },
-                set: { newValue in
-                    model.setNotificationFeatureEnabled(\.morningEnabled, newValue)
-                }))
-
-            if model.prefs.morningEnabled {
-                DatePicker("Alert time", selection: morningTimeBinding,
-                           displayedComponents: .hourAndMinute)
-                    // Pin to Chicago so the displayed hour matches the stored
-                    // HourMinute regardless of the device's own timezone.
-                    .environment(\.calendar, SchoolTime.calendar)
-                    .environment(\.timeZone, SchoolTime.timeZone)
             }
         } header: {
             Text("Notifications")
@@ -78,17 +60,55 @@ struct SettingsView: View {
         }
     }
 
-    private var morningTimeBinding: Binding<Date> {
+    /// The same alert at two moments: the day before a special day, and that
+    /// morning. Either, both, or neither.
+    private var specialDayAlertsSection: some View {
+        Section {
+            Toggle("Day before", isOn: featureBinding(\.dayBeforeEnabled))
+            if model.prefs.dayBeforeEnabled {
+                alertTimePicker(\.dayBeforeTime, accessibilityLabel: "Day-before alert time")
+            }
+
+            Toggle("Morning of", isOn: featureBinding(\.morningEnabled))
+            if model.prefs.morningEnabled {
+                alertTimePicker(\.morningTime, accessibilityLabel: "Morning alert time")
+            }
+        } header: {
+            Text("Special-Day Alerts")
+        } footer: {
+            Text("On days with a different bell schedule, like Late Arrival, assemblies and finals, and on e-learning days.")
+        }
+    }
+
+    /// Turning a notification on asks for permission first; see
+    /// `AppModel.setNotificationFeatureEnabled`.
+    private func featureBinding(_ feature: WritableKeyPath<NotificationPrefs, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { model.prefs[keyPath: feature] },
+            set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
+    }
+
+    private func alertTimePicker(_ time: WritableKeyPath<NotificationPrefs, HourMinute>,
+                                 accessibilityLabel: LocalizedStringKey) -> some View {
+        DatePicker("Alert time", selection: alertTimeBinding(time),
+                   displayedComponents: .hourAndMinute)
+            // Pin to Chicago so the displayed hour matches the stored
+            // HourMinute regardless of the device's own timezone.
+            .environment(\.calendar, SchoolTime.calendar)
+            .environment(\.timeZone, SchoolTime.timeZone)
+            // Both pickers read "Alert time"; VoiceOver needs to tell them apart.
+            .accessibilityLabel(accessibilityLabel)
+    }
+
+    private func alertTimeBinding(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
         Binding(
             get: {
-                model.today.date(at: model.prefs.morningTime) ?? Date()
+                model.today.date(at: model.prefs[keyPath: time]) ?? Date()
             },
             set: { newValue in
                 let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
-                model.updatePrefs {
-                    $0.morningTime = HourMinute(hour: components.hour ?? 7,
-                                                minute: components.minute ?? 0)
-                }
+                guard let hour = components.hour, let minute = components.minute else { return }
+                model.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
             })
     }
 
