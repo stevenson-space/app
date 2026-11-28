@@ -76,7 +76,7 @@ struct SettingsView: View {
         } header: {
             Text("Special-Day Alerts")
         } footer: {
-            Text("On days with a different bell schedule, like Late Arrival, assemblies and finals, and on e-learning days.")
+            Text("On days with a different bell schedule, like Late Arrival, assemblies and finals, and on e-learning days. The day-before alert also covers days off, like holidays and breaks.")
         }
     }
 
