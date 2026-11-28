@@ -279,6 +279,23 @@ import Foundation
         #expect(planned.isEmpty)
     }
 
+    @Test func summerSchoolGetsNoSpecialDayAlerts() throws {
+        // Most students never attend Summer School: neither its days nor the
+        // July 5 holiday inside the session gets an alert.
+        let map = try TestSupport.map(#"""
+            {"Summer School": ["6/28/2027-7/2/2027", "7/6/2027-7/9/2027"],
+             "No School": ["7/5/2027"]}
+            """#)
+        let prefs = NotificationPrefs(morningEnabled: true, dayBeforeEnabled: true)
+        let monday = day(2027, 6, 28)
+        let days = timelines(monday, 12, map: map)
+        #expect(days.first?.family == .summer)
+        #expect(days.first { $0.day == day(2027, 7, 5) }?.kind == .noSchool)
+
+        let planned = NotificationPlanner.plan(days: days, prefs: prefs, now: earlyMorning(monday))
+        #expect(planned.isEmpty)
+    }
+
     @Test func noMorningAlertsForWeekendsBreaksHolidays() throws {
         let map = try TestSupport.map(#"{"No School": ["11/25/2026"]}"#)
         let prefs = NotificationPrefs(blockEndEnabled: true, morningEnabled: true)

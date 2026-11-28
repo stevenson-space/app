@@ -146,12 +146,12 @@ public enum NotificationPlanner {
     }
 
     /// Special-day alerts fire only for days a student must plan differently:
-    /// non-standard bell schedules and async days, and — the day before only —
-    /// the first weekday of a run of days off. Weekends stay silent, and so
-    /// does the morning of a day off: a 7 AM "no school" alert is how apps get
-    /// deleted. The day-before alert fires on the calendar day before, so a
-    /// special Monday is announced on Sunday, after the weekend rather than
-    /// before it.
+    /// non-standard bell schedules (Summer School aside) and async days, and —
+    /// the day before only — the first weekday of a run of days off. Weekends
+    /// stay silent, and so does the morning of a day off: a 7 AM "no school"
+    /// alert is how apps get deleted. The day-before alert fires on the
+    /// calendar day before, so a special Monday is announced on Sunday, after
+    /// the weekend rather than before it.
     private static func specialDayAlert(for timeline: DayTimeline,
                                         timing: SpecialDayTiming,
                                         prefs: NotificationPrefs,
@@ -176,7 +176,7 @@ public enum NotificationPlanner {
         }
 
         switch timeline.kind {
-        case .school where !timeline.isStandardSchedule:
+        case .school where !timeline.isStandardSchedule && !isSummerSchool(timeline):
             var title = "\(dayWord): \(timeline.scheduleLabel)"
             if let note = timeline.dayNote {
                 title += " — \(note)"
@@ -236,9 +236,16 @@ public enum NotificationPlanner {
 
     private static func isInSession(_ timeline: DayTimeline) -> Bool {
         switch timeline.kind {
-        case .school, .asynchronous: return true
+        case .school: return !isSummerSchool(timeline)
+        case .asynchronous: return true
         default: return false
         }
+    }
+
+    /// Summer School is its own session, which most students never attend:
+    /// its days get no alert, and a day off inside it isn't announced.
+    private static func isSummerSchool(_ timeline: DayTimeline) -> Bool {
+        timeline.family == .summer
     }
 
     private static func makeFormatter(_ format: String) -> DateFormatter {
