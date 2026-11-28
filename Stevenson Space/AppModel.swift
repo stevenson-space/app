@@ -541,7 +541,9 @@ final class AppModel {
     }
 
     func rescheduleNotifications() {
-        let days = (0..<14).map { timeline(for: today.advanced(by: $0)) }
+        // Three days back let tomorrow's day off see the weekday before it
+        // (Friday, for a Monday holiday); past alerts are dropped anyway.
+        let days = (-3..<14).map { timeline(for: today.advanced(by: $0)) }
         let prefs = self.prefs
         let now = self.now()
         let timeFormat = config.timeFormat

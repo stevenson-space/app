@@ -23,8 +23,12 @@ public struct PlannedNotification: Equatable, Hashable, Sendable {
 /// Identifier scheme (stable, prefix-enumerable):
 ///   `end.<yyyy-mm-dd>.<blockID>` — block-end heads-up
 ///   `morning.<yyyy-mm-dd>`       — non-standard-day morning alert
-///   `daybefore.<yyyy-mm-dd>`     — the same alert, fired the day before
+///   `daybefore.<yyyy-mm-dd>`     — the same alert fired the day before, and
+///                                  the heads-up before a run of days off
 ///   `refresh.<yyyy-mm-dd>`       — reminder to replenish a truncated queue
+///
+/// Pass a few days before the first one to cover: a day off looks back to the
+/// last weekday before it to tell whether it starts a run of days off.
 ///
 /// Budgeting: iOS holds at most 64 pending local notifications; we cap schedule
 /// alerts at 56 and reserve one additional slot for a refresh reminder. Whole
@@ -46,14 +50,16 @@ public enum NotificationPlanner {
         var result: [PlannedNotification] = []
         var exhaustedBudget = false
 
-        for timeline in days.sorted(by: { $0.day < $1.day }) {
+        let sortedDays = days.sorted(by: { $0.day < $1.day })
+        for timeline in sortedDays {
             var bundle: [PlannedNotification] = []
 
             // A day-before alert travels in the bundle of the day it describes,
             // so a day dropped for budget loses its heads-up too.
             for timing in SpecialDayTiming.allCases where timing.isEnabled(in: prefs) {
                 if let alert = specialDayAlert(for: timeline, timing: timing, prefs: prefs,
-                                               timeFormat: timeFormat, calendar: calendar),
+                                               days: sortedDays, timeFormat: timeFormat,
+                                               calendar: calendar),
                    let fire = alert.fireDate(calendar: calendar), fire > now {
                     bundle.append(alert)
                 }
@@ -140,13 +146,16 @@ public enum NotificationPlanner {
     }
 
     /// Special-day alerts fire only for days a student must plan differently:
-    /// non-standard bell schedules and async days. Holidays, breaks, and
-    /// weekends stay silent — a 7 AM "no school" alert is how apps get deleted.
-    /// The day-before alert fires on the calendar day before, so a special
-    /// Monday is announced on Sunday, after the weekend rather than before it.
+    /// non-standard bell schedules and async days, and — the day before only —
+    /// the first weekday of a run of days off. Weekends stay silent, and so
+    /// does the morning of a day off: a 7 AM "no school" alert is how apps get
+    /// deleted. The day-before alert fires on the calendar day before, so a
+    /// special Monday is announced on Sunday, after the weekend rather than
+    /// before it.
     private static func specialDayAlert(for timeline: DayTimeline,
                                         timing: SpecialDayTiming,
                                         prefs: NotificationPrefs,
+                                        days: [DayTimeline],
                                         timeFormat: TimeFormatPref,
                                         calendar: Calendar) -> PlannedNotification? {
         let identifier: String
@@ -189,8 +198,46 @@ public enum NotificationPlanner {
                     ? "Tomorrow: Asynchronous E-Learning Day"
                     : "Asynchronous E-Learning Day",
                 body: "There is no bell schedule \(dayWord.lowercased()).")
+        case .noSchool, .breakDay:
+            guard timing == .dayBefore,
+                  startsTimeOff(timeline, days: days, calendar: calendar) else { return nil }
+            var title = "\(dayWord): \(timeline.scheduleLabel)"
+            if let note = timeline.dayNote {
+                title += " — \(note)"
+            }
+            let body: String
+            if let resume = days.first(where: { $0.day > timeline.day && isInSession($0) }),
+               let resumeDate = resume.day.date(calendar: calendar) {
+                body = "School resumes \(resumeDayFormatter.string(from: resumeDate))."
+            } else {
+                body = timeline.kind == .noSchool ? "Enjoy the day off." : "Enjoy the break."
+            }
+            return PlannedNotification(identifier: identifier, day: fireDay,
+                                       time: time, title: title, body: body)
         default:
             return nil
+        }
+    }
+
+    /// A weekday off whose last weekday before it was in session: a Monday
+    /// holiday, the first day of Thanksgiving, the Monday a break starts. Not
+    /// the second day of a run, and not a weekend inside a break. When that
+    /// weekday wasn't passed in, it stays quiet rather than guess.
+    private static func startsTimeOff(_ timeline: DayTimeline, days: [DayTimeline],
+                                      calendar: Calendar) -> Bool {
+        guard !timeline.day.isWeekend else { return false }
+        var previous = timeline.day.advanced(by: -1, calendar: calendar)
+        while previous.isWeekend {
+            previous = previous.advanced(by: -1, calendar: calendar)
+        }
+        guard let before = days.first(where: { $0.day == previous }) else { return false }
+        return isInSession(before)
+    }
+
+    private static func isInSession(_ timeline: DayTimeline) -> Bool {
+        switch timeline.kind {
+        case .school, .asynchronous: return true
+        default: return false
         }
     }
 
@@ -204,6 +251,7 @@ public enum NotificationPlanner {
 
     private static let twelveHourFormatter = makeFormatter("h:mm a")
     private static let twentyFourHourFormatter = makeFormatter("H:mm")
+    private static let resumeDayFormatter = makeFormatter("EEEE, MMM d")
 
     private static func uses24Hour(_ pref: TimeFormatPref) -> Bool {
         switch pref {
