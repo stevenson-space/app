@@ -66,12 +66,12 @@ struct SettingsView: View {
         Section {
             Toggle("Day before", isOn: featureBinding(\.dayBeforeEnabled))
             if model.prefs.dayBeforeEnabled {
-                alertTimePicker(\.dayBeforeTime, accessibilityLabel: "Day-before alert time")
+                alertTimePicker(\.dayBeforeTime)
             }
 
             Toggle("Morning of", isOn: featureBinding(\.morningEnabled))
             if model.prefs.morningEnabled {
-                alertTimePicker(\.morningTime, accessibilityLabel: "Morning alert time")
+                alertTimePicker(\.morningTime)
             }
         } header: {
             Text("Special-Day Alerts")
@@ -88,16 +88,13 @@ struct SettingsView: View {
             set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
     }
 
-    private func alertTimePicker(_ time: WritableKeyPath<NotificationPrefs, HourMinute>,
-                                 accessibilityLabel: LocalizedStringKey) -> some View {
+    private func alertTimePicker(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> some View {
         DatePicker("Alert time", selection: alertTimeBinding(time),
                    displayedComponents: .hourAndMinute)
             // Pin to Chicago so the displayed hour matches the stored
             // HourMinute regardless of the device's own timezone.
             .environment(\.calendar, SchoolTime.calendar)
             .environment(\.timeZone, SchoolTime.timeZone)
-            // Both pickers read "Alert time"; VoiceOver needs to tell them apart.
-            .accessibilityLabel(accessibilityLabel)
     }
 
     private func alertTimeBinding(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
