@@ -342,6 +342,15 @@ private struct WriteRefusingSecretStore: SecretStore {
         let prefs = store.notificationPrefs
         #expect(prefs.blockEndEnabled)
         #expect(prefs.blockEndLeadMinutes == 5)
+
+        // Saved before the day-before alert existed: it stays off, at 8 PM.
+        defaults.set(Data(#"{"morningEnabled":true,"morningTime":{"hour":6,"minute":45}}"#.utf8),
+                     forKey: "sk.notificationPrefs")
+        let morningOnly = store.notificationPrefs
+        #expect(morningOnly.morningEnabled)
+        #expect(morningOnly.morningTime == HourMinute(hour: 6, minute: 45))
+        #expect(!morningOnly.dayBeforeEnabled)
+        #expect(morningOnly.dayBeforeTime == HourMinute(hour: 20, minute: 0))
     }
 
     @Test func defaultsWhenEmpty() {

@@ -5,6 +5,8 @@ import Foundation
 /// so the planner tests run on any platform.
 public struct PlannedNotification: Equatable, Hashable, Sendable {
     public let identifier: String
+    /// The day it fires on. A day-before alert fires the day ahead of the one
+    /// it describes; its identifier names the day it describes.
     public let day: DayKey
     /// Chicago wall-clock fire time.
     public let time: HourMinute
@@ -21,6 +23,7 @@ public struct PlannedNotification: Equatable, Hashable, Sendable {
 /// Identifier scheme (stable, prefix-enumerable):
 ///   `end.<yyyy-mm-dd>.<blockID>` — block-end heads-up
 ///   `morning.<yyyy-mm-dd>`       — non-standard-day morning alert
+///   `daybefore.<yyyy-mm-dd>`     — the same alert, fired the day before
 ///   `refresh.<yyyy-mm-dd>`       — reminder to replenish a truncated queue
 ///
 /// Budgeting: iOS holds at most 64 pending local notifications; we cap schedule
@@ -28,7 +31,7 @@ public struct PlannedNotification: Equatable, Hashable, Sendable {
 /// days are packed chronologically so coverage never silently ends mid-day
 /// (except day one, which is always included even if it must be truncated).
 public enum NotificationPlanner {
-    public static let identifierPrefixes = ["end.", "morning.", "refresh."]
+    public static let identifierPrefixes = ["end.", "morning.", "daybefore.", "refresh."]
     public static let defaultBudget = 56
 
     public static func plan(days: [DayTimeline],
@@ -46,9 +49,13 @@ public enum NotificationPlanner {
         for timeline in days.sorted(by: { $0.day < $1.day }) {
             var bundle: [PlannedNotification] = []
 
-            if prefs.morningEnabled, let morning = morningAlert(for: timeline, prefs: prefs, timeFormat: timeFormat) {
-                if let fire = morning.fireDate(calendar: calendar), fire > now {
-                    bundle.append(morning)
+            // A day-before alert travels in the bundle of the day it describes,
+            // so a day dropped for budget loses its heads-up too.
+            for timing in SpecialDayTiming.allCases where timing.isEnabled(in: prefs) {
+                if let alert = specialDayAlert(for: timeline, timing: timing, prefs: prefs,
+                                               timeFormat: timeFormat, calendar: calendar),
+                   let fire = alert.fireDate(calendar: calendar), fire > now {
+                    bundle.append(alert)
                 }
             }
 
@@ -119,16 +126,49 @@ public enum NotificationPlanner {
         return result
     }
 
-    /// Morning alerts fire only for days a student must plan differently:
+    /// When a special-day alert fires, in the order a student would get them.
+    private enum SpecialDayTiming: CaseIterable {
+        case dayBefore
+        case morningOf
+
+        func isEnabled(in prefs: NotificationPrefs) -> Bool {
+            switch self {
+            case .dayBefore: return prefs.dayBeforeEnabled
+            case .morningOf: return prefs.morningEnabled
+            }
+        }
+    }
+
+    /// Special-day alerts fire only for days a student must plan differently:
     /// non-standard bell schedules and async days. Holidays, breaks, and
     /// weekends stay silent — a 7 AM "no school" alert is how apps get deleted.
-    private static func morningAlert(for timeline: DayTimeline,
-                                     prefs: NotificationPrefs,
-                                     timeFormat: TimeFormatPref) -> PlannedNotification? {
-        let identifier = "morning.\(timeline.day)"
+    /// The day-before alert fires on the calendar day before, so a special
+    /// Monday is announced on Sunday, after the weekend rather than before it.
+    private static func specialDayAlert(for timeline: DayTimeline,
+                                        timing: SpecialDayTiming,
+                                        prefs: NotificationPrefs,
+                                        timeFormat: TimeFormatPref,
+                                        calendar: Calendar) -> PlannedNotification? {
+        let identifier: String
+        let fireDay: DayKey
+        let time: HourMinute
+        let dayWord: String
+        switch timing {
+        case .dayBefore:
+            identifier = "daybefore.\(timeline.day)"
+            fireDay = timeline.day.advanced(by: -1, calendar: calendar)
+            time = prefs.dayBeforeTime
+            dayWord = "Tomorrow"
+        case .morningOf:
+            identifier = "morning.\(timeline.day)"
+            fireDay = timeline.day
+            time = prefs.morningTime
+            dayWord = "Today"
+        }
+
         switch timeline.kind {
         case .school where !timeline.isStandardSchedule:
-            var title = "Today: \(timeline.scheduleLabel)"
+            var title = "\(dayWord): \(timeline.scheduleLabel)"
             if let note = timeline.dayNote {
                 title += " — \(note)"
             }
@@ -136,15 +176,19 @@ public enum NotificationPlanner {
             if let first = timeline.moments.first {
                 body = "\(first.displayName) starts at \(Self.timeString(first.start, timeFormat))."
             } else {
-                body = "Check the app for today's schedule."
+                body = "Check the app for \(dayWord.lowercased())'s schedule."
             }
-            return PlannedNotification(identifier: identifier, day: timeline.day,
-                                       time: prefs.morningTime, title: title, body: body)
+            return PlannedNotification(identifier: identifier, day: fireDay,
+                                       time: time, title: title, body: body)
         case .asynchronous:
             return PlannedNotification(
-                identifier: identifier, day: timeline.day, time: prefs.morningTime,
-                title: "Asynchronous E-Learning Day",
-                body: "There is no bell schedule today.")
+                identifier: identifier, day: fireDay, time: time,
+                // The morning-of alert arrives on the day itself, so only the
+                // early one needs to say which day it means.
+                title: timing == .dayBefore
+                    ? "Tomorrow: Asynchronous E-Learning Day"
+                    : "Asynchronous E-Learning Day",
+                body: "There is no bell schedule \(dayWord.lowercased()).")
         default:
             return nil
         }
