@@ -58,7 +58,7 @@ struct OnboardingExtrasView: View {
                             detail: "On Late Arrival, assembly and finals days.",
                             feature: \.morningEnabled)
                 if model.prefs.morningEnabled {
-                    alertSetting { MorningAlertTimePicker() }
+                    alertSetting { AlertTimePicker(time: \.morningTime) }
                 }
             }
             .onboardingCard(cornerRadius: 16)

@@ -16,29 +16,29 @@ struct HeadsUpLeadTimeStepper: View {
     }
 }
 
-/// When the morning alert on special days arrives.
-struct MorningAlertTimePicker: View {
+/// When a special-day alert arrives: the day before or the morning of.
+/// Settings and onboarding both show it under the alert's switch.
+struct AlertTimePicker: View {
     @Environment(AppModel.self) private var model
+    let time: WritableKeyPath<NotificationPrefs, HourMinute>
 
     var body: some View {
-        DatePicker("Alert time", selection: time, displayedComponents: .hourAndMinute)
+        DatePicker("Alert time", selection: selection, displayedComponents: .hourAndMinute)
             // Pin to Chicago so the displayed hour matches the stored
             // HourMinute regardless of the device's own timezone.
             .environment(\.calendar, SchoolTime.calendar)
             .environment(\.timeZone, SchoolTime.timeZone)
     }
 
-    private var time: Binding<Date> {
+    private var selection: Binding<Date> {
         Binding(
             get: {
-                model.today.date(at: model.prefs.morningTime) ?? Date()
+                model.today.date(at: model.prefs[keyPath: time]) ?? Date()
             },
             set: { newValue in
                 let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
-                model.updatePrefs {
-                    $0.morningTime = HourMinute(hour: components.hour ?? 7,
-                                                minute: components.minute ?? 0)
-                }
+                guard let hour = components.hour, let minute = components.minute else { return }
+                model.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
             })
     }
 }

@@ -159,6 +159,143 @@ import Foundation
         #expect(lateArrival.body == "1st Period starts at 10:30 AM.")
     }
 
+    @Test func dayBeforeAlertOnNonStandardAndAsyncDays() throws {
+        let map = try TestSupport.map(
+            #"{"Late Arrival": ["9/18/2026"], "Asynchronous": ["9/17/2026"]}"#)
+        let prefs = NotificationPrefs(dayBeforeEnabled: true)
+        let wednesday = day(2026, 9, 16)
+        let planned = NotificationPlanner.plan(
+            days: timelines(wednesday, 3, map: map), prefs: prefs, now: earlyMorning(wednesday))
+
+        #expect(planned.count == 2)
+        // Fires the evening before, at the 8 PM default; named for the day it describes.
+        let async = try #require(planned.first { $0.identifier == "daybefore.2026-09-17" })
+        #expect(async.day == wednesday)
+        #expect(async.time == HourMinute(hour: 20, minute: 0))
+        #expect(async.title == "Tomorrow: Asynchronous E-Learning Day")
+        #expect(async.body == "There is no bell schedule tomorrow.")
+
+        let lateArrival = try #require(planned.first { $0.identifier == "daybefore.2026-09-18" })
+        #expect(lateArrival.day == day(2026, 9, 17))
+        #expect(lateArrival.title == "Tomorrow: Late Arrival")
+        #expect(lateArrival.body == "1st Period starts at 10:30 AM.")
+    }
+
+    @Test func specialMondayIsAnnouncedOnSunday() throws {
+        let map = try TestSupport.map(#"{"Late Arrival": ["9/21/2026"]}"#)
+        let prefs = NotificationPrefs(dayBeforeEnabled: true,
+                                      dayBeforeTime: HourMinute(hour: 19, minute: 30))
+        let saturday = day(2026, 9, 19)
+        let planned = NotificationPlanner.plan(
+            days: timelines(saturday, 3, map: map), prefs: prefs, now: earlyMorning(saturday))
+
+        #expect(planned.count == 1)
+        #expect(planned.first?.identifier == "daybefore.2026-09-21")
+        #expect(planned.first?.day == day(2026, 9, 20))
+        #expect(planned.first?.time == HourMinute(hour: 19, minute: 30))
+    }
+
+    @Test func bothSpecialDayAlertsArriveInOrder() throws {
+        let map = try TestSupport.map(#"{"Late Arrival": ["9/18/2026"]}"#)
+        let prefs = NotificationPrefs(morningEnabled: true, dayBeforeEnabled: true)
+        let thursday = day(2026, 9, 17)
+        let planned = NotificationPlanner.plan(
+            days: timelines(thursday, 2, map: map), prefs: prefs, now: earlyMorning(thursday))
+
+        // Thursday is a standard day: nothing for it, in either alert.
+        #expect(planned.map(\.identifier) == ["daybefore.2026-09-18", "morning.2026-09-18"])
+        #expect(planned.map(\.title) == ["Tomorrow: Late Arrival", "Today: Late Arrival"])
+        let fires = planned.compactMap { $0.fireDate() }
+        #expect(fires == fires.sorted())
+    }
+
+    @Test func passedDayBeforeAlertIsDroppedButTheMorningOneStays() throws {
+        let map = try TestSupport.map(
+            #"{"Late Arrival": ["9/18/2026"], "Asynchronous": ["9/17/2026"]}"#)
+        let prefs = NotificationPrefs(morningEnabled: true, dayBeforeEnabled: true)
+        let thursday = day(2026, 9, 17)
+        // 9 PM Thursday: today's async alerts and Friday's 8 PM heads-up are past.
+        let planned = NotificationPlanner.plan(
+            days: timelines(thursday, 2, map: map), prefs: prefs,
+            now: TestSupport.at(thursday, 21, 0))
+
+        #expect(planned.map(\.identifier) == ["morning.2026-09-18"])
+    }
+
+    @Test func daysOffAreAnnouncedTheDayBeforeOnly() throws {
+        let map = try TestSupport.map(
+            #"{"No School": ["11/25/2026", "11/26/2026", "11/27/2026"]}"#)
+        let prefs = NotificationPrefs(morningEnabled: true, dayBeforeEnabled: true)
+        let monday = day(2026, 11, 23)
+        let planned = NotificationPlanner.plan(
+            days: timelines(monday, 8, map: map), prefs: prefs, now: earlyMorning(monday))
+
+        // One heads-up for the whole run, and nothing on the mornings off.
+        #expect(planned.map(\.identifier) == ["daybefore.2026-11-25"])
+        let alert = try #require(planned.first)
+        #expect(alert.day == day(2026, 11, 24))
+        #expect(alert.time == HourMinute(hour: 20, minute: 0))
+        #expect(alert.title == "Tomorrow: No School")
+        #expect(alert.body == "School resumes Monday, Nov 30.")
+    }
+
+    @Test func mondayHolidayIsAnnouncedOnSunday() throws {
+        let map = try TestSupport.map(#"{"No School": ["1/18/2027"]}"#)
+        let prefs = NotificationPrefs(dayBeforeEnabled: true)
+        let friday = day(2027, 1, 15)
+        let planned = NotificationPlanner.plan(
+            days: timelines(friday, 5, map: map), prefs: prefs, now: earlyMorning(day(2027, 1, 16)))
+
+        #expect(planned.map(\.identifier) == ["daybefore.2027-01-18"])
+        #expect(planned.first?.day == day(2027, 1, 17))
+        #expect(planned.first?.body == "School resumes Tuesday, Jan 19.")
+    }
+
+    @Test func breakIsAnnouncedOnceAtItsStart() throws {
+        let prefs = NotificationPrefs(dayBeforeEnabled: true)
+        let thursday = day(2026, 12, 17)
+        // Winter Break (Dec 21 – Jan 4) runs into a Non-Attendance Day (Jan 5).
+        let planned = NotificationPlanner.plan(
+            days: timelines(thursday, 22), prefs: prefs, now: earlyMorning(thursday))
+
+        #expect(planned.map(\.identifier) == ["daybefore.2026-12-21"])
+        #expect(planned.first?.day == day(2026, 12, 20))
+        #expect(planned.first?.title == "Tomorrow: Winter Break")
+        #expect(planned.first?.body == "School resumes Wednesday, Jan 6.")
+
+        // When the first day back is past the planned days, don't guess one.
+        let shortPlan = NotificationPlanner.plan(
+            days: timelines(thursday, 15), prefs: prefs, now: earlyMorning(thursday))
+        #expect(shortPlan.first?.body == "Enjoy the break.")
+    }
+
+    @Test func dayOffWithoutTheWeekdayBeforeItStaysQuiet() throws {
+        let map = try TestSupport.map(#"{"No School": ["1/18/2027"]}"#)
+        let prefs = NotificationPrefs(dayBeforeEnabled: true)
+        // Only Sunday and the holiday: Friday's schedule is unknown.
+        let planned = NotificationPlanner.plan(
+            days: timelines(day(2027, 1, 17), 2, map: map), prefs: prefs,
+            now: earlyMorning(day(2027, 1, 16)))
+        #expect(planned.isEmpty)
+    }
+
+    @Test func summerSchoolGetsNoSpecialDayAlerts() throws {
+        // Most students never attend Summer School: neither its days nor the
+        // July 5 holiday inside the session gets an alert.
+        let map = try TestSupport.map(#"""
+            {"Summer School": ["6/28/2027-7/2/2027", "7/6/2027-7/9/2027"],
+             "No School": ["7/5/2027"]}
+            """#)
+        let prefs = NotificationPrefs(morningEnabled: true, dayBeforeEnabled: true)
+        let monday = day(2027, 6, 28)
+        let days = timelines(monday, 12, map: map)
+        #expect(days.first?.family == .summer)
+        #expect(days.first { $0.day == day(2027, 7, 5) }?.kind == .noSchool)
+
+        let planned = NotificationPlanner.plan(days: days, prefs: prefs, now: earlyMorning(monday))
+        #expect(planned.isEmpty)
+    }
+
     @Test func noMorningAlertsForWeekendsBreaksHolidays() throws {
         let map = try TestSupport.map(#"{"No School": ["11/25/2026"]}"#)
         let prefs = NotificationPrefs(blockEndEnabled: true, morningEnabled: true)
@@ -323,11 +460,13 @@ import Foundation
     }
 
     @Test func identifiersAreStableAndPrefixed() throws {
-        let prefs = NotificationPrefs(blockEndEnabled: true, morningEnabled: true)
+        let prefs = NotificationPrefs(blockEndEnabled: true, morningEnabled: true,
+                                      dayBeforeEnabled: true)
         let map = try TestSupport.map(#"{"Late Arrival": ["9/18/2026"]}"#)
-        let friday = day(2026, 9, 18)
+        let thursday = day(2026, 9, 17)
         let planned = NotificationPlanner.plan(
-            days: timelines(friday, 1, map: map), prefs: prefs, now: earlyMorning(friday))
+            days: timelines(thursday, 2, map: map), prefs: prefs, now: earlyMorning(thursday))
+        #expect(planned.contains { $0.identifier.hasPrefix("daybefore.") })
         // Guard against a vacuous pass: the scenario must actually plan alerts.
         #expect(!planned.isEmpty)
         for notification in planned {
