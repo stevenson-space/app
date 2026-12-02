@@ -136,7 +136,7 @@ public final class SharedStore: @unchecked Sendable {
             return try JSONDecoder().decode(type, from: data)
         }
         let config = try read(UserConfig.self, key: Keys.userConfig, fallback: UserConfig())
-        let overrides = try read([DayOverride].self, key: Keys.overrides, fallback: [])
+        let overrides = try read([StoredOverride].self, key: Keys.overrides, fallback: []).compactMap(\.value)
         let map: DayTypeMap?
         if let value = defaults.object(forKey: Keys.mapData) {
             guard let data = value as? Data else { throw SharedScheduleDataError.unavailable }
@@ -295,7 +295,7 @@ public final class SharedStore: @unchecked Sendable {
     }
 
     public var overrides: [DayOverride] {
-        get { decode([DayOverride].self, key: Keys.overrides) ?? [] }
+        get { decode([StoredOverride].self, key: Keys.overrides)?.compactMap(\.value) ?? [] }
         set { encode(newValue, key: Keys.overrides) }
     }
 
@@ -427,6 +427,19 @@ public final class SharedStore: @unchecked Sendable {
     private func encode<T: Encodable>(_ value: T, key: String) {
         if let data = try? JSONEncoder().encode(value) {
             defaults.set(data, forKey: key)
+        }
+    }
+}
+
+/// Older app versions can leave a bell family the current catalog no longer supports.
+private struct StoredOverride: Decodable {
+    let value: DayOverride?
+
+    init(from decoder: Decoder) throws {
+        do {
+            value = try DayOverride(from: decoder)
+        } catch DecodingError.dataCorrupted(let context) where context.codingPath.last?.stringValue == "family" {
+            value = nil
         }
     }
 }
