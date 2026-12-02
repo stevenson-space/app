@@ -78,7 +78,7 @@ private struct WidgetMigrationRefusingSecrets: SecretStore {
         """
         defaults.set(Data(overrides.utf8), forKey: "sk.overrides")
         let expected = [
-            DayOverride(day: day(2026, 9, 14), type: .bell(family: .lateArrival, rotation: nil)),
+            DayOverride(day: day(2026, 9, 14), type: .bell(family: .lateArrival)),
             DayOverride(day: day(2026, 9, 16), type: .noSchool)
         ]
         let store = SharedStore(defaults: defaults, secrets: InMemorySecretStore(), legacyDefaults: defaults)

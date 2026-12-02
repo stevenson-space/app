@@ -16,15 +16,13 @@ public struct Block: Hashable, Codable, Sendable {
     }
 }
 
-/// The family a bell table belongs to. Remote-map keys resolve to a family;
-/// Early Dismissal additionally needs a rotation to pick a concrete table.
+/// The family a bell table belongs to. Remote map keys resolve to a family.
 public enum BellFamily: String, Codable, CaseIterable, Hashable, Sendable {
     case standard
     case lateArrival
     case odyssey
     case activityPeriod
     case pmAssembly
-    case earlyDismissal
     case summer
 
     public var displayName: String {
@@ -34,37 +32,15 @@ public enum BellFamily: String, Codable, CaseIterable, Hashable, Sendable {
         case .odyssey: return "Odyssey"
         case .activityPeriod: return "Activity Period"
         case .pmAssembly: return "PM Assembly"
-        case .earlyDismissal: return "Early Dismissal"
         case .summer: return "Summer School"
         }
     }
 }
 
-/// Finals-day rotation for Early Dismissal.
-public enum EDRotation: Int, Codable, Hashable, CaseIterable, Sendable {
-    case rotation1 = 1
-    case rotation2 = 2
-
-    public var displayName: String {
-        switch self {
-        case .rotation1: return "Finals Day 1 · Periods 6, 2, 3, 4"
-        case .rotation2: return "Finals Day 2 · Periods 5, 1, 7, 8"
-        }
-    }
-
-    public var shortName: String {
-        switch self {
-        case .rotation1: return "Finals Day 1"
-        case .rotation2: return "Finals Day 2"
-        }
-    }
-}
-
-/// A complete bundled bell table for one schedule type (and rotation, for ED).
+/// A complete bundled bell table for one schedule type.
 public struct BellSchedule: Hashable, Sendable {
     public let id: String
     public let family: BellFamily
-    public let rotation: EDRotation?
     public let displayName: String
     /// The day's spine, in the order the day runs.
     public let fullBlocks: [Block]

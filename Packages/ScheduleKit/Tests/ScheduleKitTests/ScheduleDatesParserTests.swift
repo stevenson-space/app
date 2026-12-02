@@ -12,16 +12,21 @@ import Foundation
         let lateArrival = try #require(map.match(day(2025, 8, 21)))
         #expect(lateArrival.family == .bell(.lateArrival))
 
-        let finals = try #require(map.match(day(2025, 12, 19)))
-        #expect(finals.family == .bell(.earlyDismissal))
-        #expect(finals.span == DateSpan(start: day(2025, 12, 18), end: day(2025, 12, 19)))
-
         let coverage = try #require(map.coverage)
         #expect(coverage.start == day(2025, 8, 19))
         #expect(coverage.end == day(2026, 8, 14))
 
         // A weekday never listed resolves to nothing (Standard is by-design absence).
         #expect(map.match(day(2025, 9, 3)) == nil)
+    }
+
+    @Test func retiredCalendarEntriesFallThroughToTheSchoolCalendar() throws {
+        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
+        let inputs = TestSupport.inputs(map: map)
+        for target in [day(2026, 12, 17), day(2026, 12, 18)] {
+            #expect(map.match(target) == nil)
+            #expect(resolveDay(target, inputs: inputs).family == .standard)
+        }
     }
 
     @Test func parsesTheAPIEnvelope() throws {
@@ -104,7 +109,6 @@ import Foundation
         #expect(ScheduleDatesParser.family(forKey: "Late Arrival") == .bell(.lateArrival))
         #expect(ScheduleDatesParser.family(forKey: "Activity Period") == .bell(.activityPeriod))
         #expect(ScheduleDatesParser.family(forKey: "PM Assembly") == .bell(.pmAssembly))
-        #expect(ScheduleDatesParser.family(forKey: "Early Dismissal") == .bell(.earlyDismissal))
         #expect(ScheduleDatesParser.family(forKey: "No School") == .noSchool)
         #expect(ScheduleDatesParser.family(forKey: "Odyssey") == .bell(.odyssey))
         #expect(ScheduleDatesParser.family(forKey: "Summer School") == .bell(.summer))

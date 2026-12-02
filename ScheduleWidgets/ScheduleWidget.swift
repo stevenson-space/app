@@ -134,9 +134,9 @@ struct ScheduleProvider: TimelineProvider {
         // Gallery examples only need these two known days, not a full timeline
         // and a search for future school days.
         let day = DayKey(date: now)
-        var overrides = family.map { [day: DayOverride(day: day, type: .bell(family: $0, rotation: .rotation1))] } ?? [:]
+        var overrides = family.map { [day: DayOverride(day: day, type: .bell(family: $0))] } ?? [:]
         if let nextFamily {
-            overrides[nextSchoolDay] = DayOverride(day: nextSchoolDay, type: .bell(family: nextFamily, rotation: .rotation1))
+            overrides[nextSchoolDay] = DayOverride(day: nextSchoolDay, type: .bell(family: nextFamily))
         }
         let inputs = ResolverInputs(overrides: overrides, config: config, catalog: catalog)
         let timeline = resolveDay(DayKey(date: now), inputs: inputs, freePeriodGrouping: .separate)

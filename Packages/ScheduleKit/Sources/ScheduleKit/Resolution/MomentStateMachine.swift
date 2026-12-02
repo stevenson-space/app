@@ -5,9 +5,7 @@ import Foundation
 /// Live Activity) calls exactly this.
 ///
 /// Intervals are half-open [start, end): at the exact second a block ends, the
-/// next state has begun. Zero-length gaps (Early Dismissal's Makeup starts the
-/// second period 4/8 ends) produce no passing state at all — no instant exists
-/// inside an empty interval.
+/// next state has begun. Adjacent blocks have no passing interval.
 public func momentState(at now: Date, in timeline: DayTimeline) -> MomentState {
     switch timeline.kind {
     case .weekend: return .weekend

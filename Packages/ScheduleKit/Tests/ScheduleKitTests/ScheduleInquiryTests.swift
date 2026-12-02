@@ -47,17 +47,6 @@ import Testing
         #expect(passing.currentPeriod == nil)
     }
 
-    @Test func finalsFollowChronologicalOrderInsteadOfPeriodNumber() throws {
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-        let inputs = TestSupport.inputs(map: map)
-        let finals = day(2026, 12, 17)
-        let timeline = resolveDay(finals, inputs: inputs)
-        let first = try #require(timeline.blocks.first)
-        let inquiry = ScheduleInquiry(at: first.start, inputs: inputs)
-        #expect(inquiry.currentClass?.periodID == .period(6))
-        #expect(inquiry.nextClass?.periodID == .period(2))
-    }
-
     @Test func noSchoolAndAfterSchoolHaveNoClass() throws {
         let inputs = TestSupport.inputs()
         for target in [day(2026, 9, 19), day(2026, 7, 1)] {

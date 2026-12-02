@@ -165,14 +165,11 @@ import Foundation
         #expect(lines.contains("11:45-12:15 3 classPeriod AP Chemistry"))
     }
 
-    @Test func earlyDismissalKeepsPeriodsSeparateAndNamesFollowAnchors() throws {
+    @Test func odysseyKeepsPeriodsSeparateAndNamesFollowAnchors() throws {
         var config = chemistryConfig()
         config.setSlot(period: 3, half: .b, to: .free)
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
+        let map = try TestSupport.map(#"{"Odyssey": ["12/17/2026"]}"#)
         let t = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map, config: config))
-        // Rotation 1 runs 6, 2, 3, 4 — periods 2 and 3 are adjacent in day
-        // order, but finals slots never merge.
-        #expect(t.blocks.map(\.id) == ["6", "2", "3", "4", "makeup"])
         let period3 = t.blocks.first { $0.id == "3" }
         #expect(period3?.displayName == "AP Chemistry")
         #expect(period3?.role == .classPeriod)
