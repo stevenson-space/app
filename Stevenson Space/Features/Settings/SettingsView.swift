@@ -76,7 +76,7 @@ struct SettingsView: View {
         } header: {
             Text("Special-Day Alerts")
         } footer: {
-            Text("On days with a different bell schedule, like Late Arrival, assemblies and finals, and on e-learning days. The day-before alert also covers days off, like holidays and breaks.")
+            Text("On days with a different bell schedule, like Late Arrival and assemblies, and on e-learning days. The day-before alert also covers days off, like holidays and breaks.")
         }
     }
 
@@ -244,16 +244,10 @@ struct DeveloperSection: View {
                  day: DayKey(year: 2026, month: 9, day: 14), time: HourMinute(hour: 16, minute: 0)),
         Scenario(label: "Late Arrival (override)",
                  day: DayKey(year: 2026, month: 9, day: 15), time: HourMinute(hour: 9, minute: 30),
-                 override: .bell(family: .lateArrival, rotation: nil)),
-        Scenario(label: "Finals Day 1 (override)",
-                 day: DayKey(year: 2026, month: 12, day: 17), time: HourMinute(hour: 8, minute: 45),
-                 override: .bell(family: .earlyDismissal, rotation: .rotation1)),
-        Scenario(label: "Finals · Makeup zero-gap",
-                 day: DayKey(year: 2026, month: 12, day: 17), time: HourMinute(hour: 11, minute: 50),
-                 override: .bell(family: .earlyDismissal, rotation: .rotation1)),
+                 override: .bell(family: .lateArrival)),
         Scenario(label: "PM Assembly (override)",
                  day: DayKey(year: 2026, month: 9, day: 16), time: HourMinute(hour: 14, minute: 50),
-                 override: .bell(family: .pmAssembly, rotation: nil)),
+                 override: .bell(family: .pmAssembly)),
         Scenario(label: "Async day (override)",
                  day: DayKey(year: 2026, month: 9, day: 17), time: HourMinute(hour: 10, minute: 0),
                  override: .asynchronous),

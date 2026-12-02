@@ -79,8 +79,7 @@ struct DayTimelineListView: View {
         .frame(minHeight: stretchesCards ? 0 : minimumHeight, alignment: .top)
     }
 
-    /// Use the bell schedule identity, not list position or customization identity:
-    /// early dismissal can reorder periods and continuation classes can share a name.
+    /// Continuation classes can share a name across distinct periods.
     private func periodLabel(for block: ResolvedBlock) -> String? {
         guard let number = block.periodID.periodNumber else { return nil }
         return block.spanLabel ?? String(number)

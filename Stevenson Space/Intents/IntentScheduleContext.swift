@@ -52,13 +52,7 @@ struct IntentScheduleContext {
     func scheduleSummary(_ timeline: DayTimeline) -> String {
         var text = "\(TimeDisplay.shortDayLabel(timeline.day)): \(timeline.scheduleLabel)."
         if let note = timeline.dayNote { text += " \(note)." }
-        if timeline.rotationUncertain { text += " The finals rotation is unconfirmed; check the schedule in the app." }
         return text
-    }
-
-    func qualifying(_ answer: String, for timeline: DayTimeline) -> String {
-        guard timeline.rotationUncertain else { return answer }
-        return "\(answer) The finals rotation is unconfirmed; check the schedule in the app."
     }
 }
 
