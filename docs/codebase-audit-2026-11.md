@@ -81,7 +81,6 @@ conditions; **Improvement** = optional quality work.
 | 4 | Low | Bug | Lunch tab's "today" is not observable, so it can go stale after midnight | Fixed in `badb983`, `360065f` |
 | 5 | Low | Improvement | Subject-emoji rule table is rebuilt on every call, and has no tests | Fixed in `ddff239`, `e477540` |
 | 6 | Low | Bug (docs) | Photo-store comment recommends moving the ID photo into the App Group | Fixed in `6764fc2` |
-| 7 | Medium | Bug (UX) | "Rotation unverified — tap to fix" cannot be fixed in release builds | Fixed in `419c2fd` |
 | 8 | Low | Improvement | Past overrides are never pruned | Documented |
 | 9 | Low | Improvement | The ID photo is rewritten on every launch | Documented |
 | 10 | Low | Potential | ID import reads the whole picked file into memory before size checks | Documented |
@@ -96,17 +95,12 @@ conditions; **Improvement** = optional quality work.
 
 **What.** A remote-map entry beats the weekend check. That is right for a
 weekend listed as its own date, such as a Saturday event. It is wrong for a
-weekend that only falls between the two ends of a range. The suite already
-expects ranges that cross a weekend: `rangeCrossingAWeekendCountsSchoolDaysOnly`
-uses a Friday–Monday finals range and skips the weekend when counting
-rotations. The weekend days themselves still resolved as *Early Dismissal ·
-Finals Day 1*, with bells and an "unverified rotation" badge.
+weekend that only falls between the two ends of a range.
 
-**Why it matters.** Every surface reads `resolveDay`. On that Saturday and
-Sunday, Home showed a finals bell schedule, end-of-period and morning
-notifications were scheduled, widgets counted down, and Siri answered with
-classes. The same applies to Late Arrival, Summer School, Asynchronous (which
-sends a morning alert), and unknown event ranges.
+**Why it matters.** A multi-day school event could put classes on a weekend
+in Home, widgets, and Siri, and schedule notifications for those classes.
+The same weekend rule applies to Late Arrival, Summer School, Asynchronous,
+and unknown event ranges.
 
 **Fix.** On a weekend, `match` ignores entries whose *multi-day* span merely
 covers the date. Single-date entries still win, so `mapWinsOverWeekend` holds.
@@ -218,34 +212,6 @@ widgets. A maintainer who followed the comment would break that promise.
 
 **Fix.** Rewrite the comment to state the actual rule: the photo stays out of
 the App Group on purpose.
-
-### 7. "Rotation unverified — tap to fix" cannot be fixed in release builds — Medium, Bug (UX)
-
-**Where.** `Stevenson Space/Features/Home/HomeHeaderView.swift` (the badge) and
-`Stevenson Space/Features/Settings/OverrideEditorView.swift` (`Choice`, `prefill`).
-
-**What.** The Early Dismissal and Summer override choices are DEBUG-only
-(merged in pull request 43). In a release build, tapping the badge on an
-uncertain finals day opens an editor with no Early Dismissal option. The
-editor pre-selects nothing and suggests going back. A student cannot do what
-the badge offers.
-
-**When it happens.** A standalone finals date in the map, a third or later
-weekday in a finals range, or a malformed range.
-
-**Fix.** The badge stays tappable, and release builds now offer Early
-Dismissal when the chosen date already resolves to it. The editor
-pre-selects it with the inferred rotation and shows the Finals Day 1 / Day 2
-picker. Saving stores an override with an explicit rotation, which clears the
-badge. On any other date the choice stays hidden, so a student
-still cannot put finals on an ordinary day. DEBUG builds still offer it on
-every date, and Summer School stays DEBUG-only.
-
-**Limits.** If an Early Dismissal date is overridden to another schedule, the
-editor no longer offers Early Dismissal for it. Removing the override brings
-back the calendar's Early Dismissal day and its rotation choice. No automated
-test covers this, because the editor lives in the app target, which has no
-test target.
 
 ### 8. Past overrides are never pruned — Low, documented
 

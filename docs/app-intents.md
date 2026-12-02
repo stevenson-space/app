@@ -87,7 +87,7 @@ In DEBUG builds, current/next queries and queries with no supplied date use the
 developer time-travel clock shared with widgets. Explicit dates are used as
 supplied. Release builds always use the real invocation time and ignore saved
 debug offsets. All day selection and spoken bell times use **America/Chicago**. Manual
-overrides, split classes, custom names, rooms, and finals ordering come from the
+overrides, split classes, custom names, and rooms come from the
 existing resolver. Current period uses physical blocks because the display can
 merge multiple free periods into one span.
 
@@ -187,7 +187,7 @@ device; repeat the checks below with both **SHS Space** and **Stevenson Space**.
 - The existing 242-test ScheduleKit suite passes. All seven inquiry tests also
   pass after adding coverage for unknown schedules with empty class/lunch results.
   Inquiry coverage includes bell boundaries, passing, lunch/class splits,
-  personalization, merged free periods, finals ordering, no-school days, and
+  personalization, merged free periods, no-school days, and
   manual overrides.
 - Simulator app build with Xcode 27 succeeds, including metadata extraction and
   English phrase training for all eight shortcuts, with no app build warnings.
@@ -213,7 +213,7 @@ Use these system-level flows for future regression checks on supported iOS versi
 1. Install and open the app once. Find all eight actions in Shortcuts. Run Get
    Schedule, select a result's Room/Start Time, and pass it to another action.
 2. Run current class/period during class, lunch, passing, and free time. Run next
-   class before school and after the final class. Check finals and overrides.
+   class before school and after the final class. Check a manual override.
    In DEBUG, use developer time travel and confirm these answers and undated
    schedule/type/lunch queries match the simulated clock. Explicit dates should
    remain unchanged. Reset time travel and verify queries return to real time;
