@@ -2,6 +2,7 @@ import SwiftUI
 import ScheduleKit
 
 struct SettingsView: View {
+    @Environment(SceneNavigation.self) private var navigation
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -42,13 +43,7 @@ struct SettingsView: View {
             Toggle("End-of-period heads-up", isOn: featureBinding(\.blockEndEnabled))
 
             if model.prefs.blockEndEnabled {
-                Stepper(model.prefs.blockEndLeadMinutes == 0
-                            ? "Alert at the bell"
-                            : "Lead time: \(model.prefs.blockEndLeadMinutes) min",
-                        value: Binding(
-                            get: { model.prefs.blockEndLeadMinutes },
-                            set: { newValue in model.updatePrefs { $0.blockEndLeadMinutes = newValue } }),
-                        in: 0...15)
+                HeadsUpLeadTimeStepper()
             }
         } header: {
             Text("Notifications")
@@ -66,12 +61,12 @@ struct SettingsView: View {
         Section {
             Toggle("Day before", isOn: featureBinding(\.dayBeforeEnabled))
             if model.prefs.dayBeforeEnabled {
-                alertTimePicker(\.dayBeforeTime)
+                AlertTimePicker(time: \.dayBeforeTime)
             }
 
             Toggle("Morning of", isOn: featureBinding(\.morningEnabled))
             if model.prefs.morningEnabled {
-                alertTimePicker(\.morningTime)
+                AlertTimePicker(time: \.morningTime)
             }
         } header: {
             Text("Special-Day Alerts")
@@ -86,27 +81,6 @@ struct SettingsView: View {
         Binding(
             get: { model.prefs[keyPath: feature] },
             set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
-    }
-
-    private func alertTimePicker(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> some View {
-        DatePicker("Alert time", selection: alertTimeBinding(time),
-                   displayedComponents: .hourAndMinute)
-            // Pin to Chicago so the displayed hour matches the stored
-            // HourMinute regardless of the device's own timezone.
-            .environment(\.calendar, SchoolTime.calendar)
-            .environment(\.timeZone, SchoolTime.timeZone)
-    }
-
-    private func alertTimeBinding(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
-        Binding(
-            get: {
-                model.today.date(at: model.prefs[keyPath: time]) ?? Date()
-            },
-            set: { newValue in
-                let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
-                guard let hour = components.hour, let minute = components.minute else { return }
-                model.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
-            })
     }
 
     // MARK: - Override
@@ -168,6 +142,17 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
+            Button {
+                navigation.replayOnboarding()
+            } label: {
+                Label {
+                    // A concrete color: a Button's label takes the tint.
+                    Text("Guided Setup")
+                        .foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "checklist")
+                }
+            }
             aboutLink("Support", systemImage: "questionmark.circle",
                       destination: URL(string: "https://stevenson.space/app/support")!)
             aboutLink("Privacy Policy", systemImage: "hand.raised",
