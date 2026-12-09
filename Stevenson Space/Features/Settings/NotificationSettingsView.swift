@@ -106,7 +106,7 @@ struct NotificationSettingsView: View {
                                isOn: featureBinding(\.morningEnabled),
                                time: alertTimeBinding(\.morningTime))
         } footer: {
-            Text("On days with a different bell schedule, like Late Arrival and assemblies, and on e-learning days. The night-before alert also covers days off, like holidays and breaks.")
+            Text("For days on a different schedule, like Late Arrival or e-learning. Night before also covers days off.")
         }
     }
 
