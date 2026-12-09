@@ -540,6 +540,19 @@ final class AppModel {
         }
     }
 
+    /// The next weekday, run on `family` with the student's own classes, for
+    /// the notification settings to preview alerts on. Previews come from the
+    /// real planner, so they're worded exactly like the alerts that arrive.
+    func notificationPreviewDay(running family: BellFamily) -> DayTimeline {
+        var day = today.advanced(by: 1)
+        while day.isWeekend {
+            day = day.advanced(by: 1)
+        }
+        var inputs = resolverInputs
+        inputs.overrides[day] = DayOverride(day: day, type: .bell(family: family))
+        return resolveDay(day, inputs: inputs)
+    }
+
     func rescheduleNotifications() {
         // Three days back let tomorrow's day off see the weekday before it
         // (Friday, for a Monday holiday); past alerts are dropped anyway.
