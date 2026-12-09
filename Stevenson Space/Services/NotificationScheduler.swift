@@ -13,6 +13,11 @@ final class NotificationScheduler {
     /// the center, so passes never interleave.
     private var inFlight: Task<Void, Never>?
 
+    func isAuthorizationDenied() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus == .denied
+    }
+
     func ensureAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -55,6 +60,7 @@ final class NotificationScheduler {
 
         let settings = await center.notificationSettings()
         guard [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus) else {
+            lastPlanHash = nil
             return
         }
 

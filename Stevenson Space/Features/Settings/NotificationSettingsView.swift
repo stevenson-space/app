@@ -22,6 +22,9 @@ struct NotificationSettingsView: View {
         // the section headers keep the two kinds of alert apart.
         .listSectionSpacing(12)
         .navigationTitle("Notifications")
+        .task {
+            await model.refreshNotificationAuthorization()
+        }
     }
 
     private var permissionSection: some View {
@@ -42,24 +45,37 @@ struct NotificationSettingsView: View {
 
     @ViewBuilder
     private var bellSections: some View {
-        Section {
-            NotificationPreview(notification: bellPreview, symbol: "bell.fill",
-                                isOn: model.prefs.blockEndEnabled,
-                                timeFormat: model.config.timeFormat)
-        } header: {
-            Text("Before the Bell")
-        }
-
-        Section {
-            Toggle("Before a period ends", isOn: featureBinding(\.blockEndEnabled))
-            if model.prefs.blockEndEnabled {
-                Picker("How early", selection: leadBinding) {
-                    ForEach(Self.leadMinutes, id: \.self) { minutes in
-                        Text(Self.leadLabel(minutes)).tag(minutes)
-                    }
-                }
-                .pickerStyle(.menu)
+        if let preview = bellPreview {
+            Section {
+                NotificationPreview(notification: preview, symbol: "bell.fill",
+                                    isOn: model.prefs.blockEndEnabled,
+                                    timeFormat: model.config.timeFormat)
+            } header: {
+                Text("Before the Bell")
             }
+
+            Section {
+                bellControls
+            }
+        } else {
+            Section {
+                bellControls
+            } header: {
+                Text("Before the Bell")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var bellControls: some View {
+        Toggle("Before a period ends", isOn: featureBinding(\.blockEndEnabled))
+        if model.prefs.blockEndEnabled {
+            Picker("How early", selection: leadBinding) {
+                ForEach(Self.leadMinutes, id: \.self) { minutes in
+                    Text(Self.leadLabel(minutes)).tag(minutes)
+                }
+            }
+            .pickerStyle(.menu)
         }
     }
 
@@ -90,24 +106,43 @@ struct NotificationSettingsView: View {
     /// morning. Either, both, or neither.
     @ViewBuilder
     private var specialDaySections: some View {
-        Section {
-            NotificationPreview(notification: specialDayPreview, symbol: "calendar",
-                                isOn: model.prefs.dayBeforeEnabled || model.prefs.morningEnabled,
-                                timeFormat: model.config.timeFormat)
-        } header: {
-            Text("Special Days")
-        }
+        if let preview = specialDayPreview {
+            Section {
+                NotificationPreview(notification: preview, symbol: "calendar",
+                                    isOn: model.prefs.dayBeforeEnabled || model.prefs.morningEnabled,
+                                    timeFormat: model.config.timeFormat)
+            } header: {
+                Text("Special Days")
+            }
 
-        Section {
-            SpecialDayAlertRow(title: "Night before", symbol: "moon",
-                               isOn: featureBinding(\.dayBeforeEnabled),
-                               time: alertTimeBinding(\.dayBeforeTime))
-            SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
-                               isOn: featureBinding(\.morningEnabled),
-                               time: alertTimeBinding(\.morningTime))
-        } footer: {
-            Text("For days on a different schedule, like Late Arrival or Activity Period. Night before also covers days off.")
+            Section {
+                specialDayControls
+            } footer: {
+                specialDayFooter
+            }
+        } else {
+            Section {
+                specialDayControls
+            } header: {
+                Text("Special Days")
+            } footer: {
+                specialDayFooter
+            }
         }
+    }
+
+    @ViewBuilder
+    private var specialDayControls: some View {
+        SpecialDayAlertRow(title: "Night before", symbol: "moon",
+                           isOn: featureBinding(\.dayBeforeEnabled),
+                           time: alertTimeBinding(\.dayBeforeTime))
+        SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
+                           isOn: featureBinding(\.morningEnabled),
+                           time: alertTimeBinding(\.morningTime))
+    }
+
+    private var specialDayFooter: some View {
+        Text("For days on a different schedule, like Late Arrival or Activity Period. Night before also covers days off.")
     }
 
     /// The alert for a Late Arrival day: the night-before one when it's on or
@@ -149,7 +184,7 @@ struct NotificationSettingsView: View {
 
 /// A notification drawn the way iOS shows one, dimmed while its alert is off.
 private struct NotificationPreview: View {
-    let notification: PlannedNotification?
+    let notification: PlannedNotification
     let symbol: String
     let isOn: Bool
     let timeFormat: TimeFormatPref
@@ -158,46 +193,44 @@ private struct NotificationPreview: View {
     @ScaledMetric(relativeTo: .subheadline) private var iconSize = 38.0
 
     var body: some View {
-        if let notification {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    // The text gets the full width; the icon and time share
-                    // a row above it.
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            icon
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The text gets the full width; the icon and time share
+                // a row above it.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        icon
+                        Spacer(minLength: 8)
+                        time(notification)
+                    }
+                    title(notification)
+                    message(notification)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    icon
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline) {
+                            title(notification)
                             Spacer(minLength: 8)
                             time(notification)
                         }
-                        title(notification)
                         message(notification)
-                    }
-                } else {
-                    HStack(spacing: 12) {
-                        icon
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(alignment: .firstTextBaseline) {
-                                title(notification)
-                                Spacer(minLength: 8)
-                                time(notification)
-                            }
-                            message(notification)
-                        }
                     }
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(Color(.tertiarySystemBackground),
-                        in: .rect(cornerRadius: 22, style: .continuous))
-            .opacity(isOn ? 1 : 0.4)
-            .animation(.default, value: isOn)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Preview")
-            .accessibilityValue(spokenValue(notification))
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(Color(.tertiarySystemBackground),
+                    in: .rect(cornerRadius: 22, style: .continuous))
+        .opacity(isOn ? 1 : 0.4)
+        .animation(.default, value: isOn)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview")
+        .accessibilityValue(spokenValue(notification))
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
     }
 
     private var icon: some View {
