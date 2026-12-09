@@ -64,6 +64,28 @@ private struct WidgetMigrationRefusingSecrets: SecretStore {
         #expect(throws: (any Error).self) { try SharedStore.readScheduleData(from: defaults) }
     }
 
+    @Test func unsupportedBellFamilyPreservesOtherOverridesForAppAndWidgets() throws {
+        let name = "override-upgrade-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        defaults.set(true, forKey: "sk.widgetDataReady")
+        let overrides = """
+        [
+          {"day":{"year":2026,"month":9,"day":14},"type":{"bell":{"family":"lateArrival"}}},
+          {"day":{"year":2026,"month":9,"day":15},"type":{"bell":{"family":"retired"}}},
+          {"day":{"year":2026,"month":9,"day":16},"type":{"noSchool":{}}}
+        ]
+        """
+        defaults.set(Data(overrides.utf8), forKey: "sk.overrides")
+        let expected = [
+            DayOverride(day: day(2026, 9, 14), type: .bell(family: .lateArrival)),
+            DayOverride(day: day(2026, 9, 16), type: .noSchool)
+        ]
+        let store = SharedStore(defaults: defaults, secrets: InMemorySecretStore(), legacyDefaults: defaults)
+        #expect(store.overrides == expected)
+        #expect(try SharedStore.readScheduleData(from: defaults).overrides == expected)
+    }
+
     @Test func enablingGroupPreservesPrivateSuiteSettingsAndCaches() throws {
         let name = "widget-migration-\(UUID())"
         let legacyName = "widget-migration-standard-\(UUID())"

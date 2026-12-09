@@ -142,18 +142,14 @@ import Foundation
     }
 
     @Test func pairedConfigFallsBackToFullPeriodLunchWithoutABTables() throws {
-        // Early Dismissal has no A/B subdivisions but advisory still meets:
-        // the shared period renders as a full-period lunch (lunch-wins
-        // backstop), matching the lunch spec.
         var config = UserConfig()
         config.setPairedAdvisory(basePeriod: 4, advisoryHalf: .b)
 
-        // Thursday, Dec 17 2026 — Finals Day 1, which includes period 4.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
+        let map = try TestSupport.map(#"{"Odyssey": ["12/17/2026"]}"#)
         let timeline = resolveDay(day(2026, 12, 17),
                                   inputs: TestSupport.inputs(map: map, config: config))
         // Lunch wins the whole period; period 4 is exactly one full lunch block,
         // with no advisory half also claiming it.
-        #expect(periodFourLines(timeline) == ["11:00-11:40 4 lunch Lunch"])
+        #expect(periodFourLines(timeline) == ["13:35-14:25 4 lunch Lunch"])
     }
 }

@@ -70,7 +70,7 @@ private struct WriteRefusingSecretStore: SecretStore {
 
         let override = DayOverride(
             day: day(2026, 12, 17),
-            type: .bell(family: .earlyDismissal, rotation: .rotation2))
+            type: .bell(family: .lateArrival))
         store.overrides = [override]
         #expect(store.overrides == [override])
         #expect(store.overridesByDay[day(2026, 12, 17)] == override)

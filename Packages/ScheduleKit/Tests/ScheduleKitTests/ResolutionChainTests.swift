@@ -28,7 +28,7 @@ import Foundation
     @Test func overrideBeatsMap() throws {
         let map = try TestSupport.map(#"{"Late Arrival": ["9/18/2026"]}"#)
         let overrides = [day(2026, 9, 18): DayOverride(
-            day: day(2026, 9, 18), type: .bell(family: .standard, rotation: nil))]
+            day: day(2026, 9, 18), type: .bell(family: .standard))]
         let timeline = resolveDay(day(2026, 9, 18),
                                   inputs: TestSupport.inputs(map: map, overrides: overrides))
         #expect(timeline.family == .standard)
@@ -99,7 +99,7 @@ import Foundation
         #expect(mapped.provenance == .remoteMap)
 
         let overridden = resolveDay(target, inputs: TestSupport.inputs(map: map, overrides: [
-            target: DayOverride(day: target, type: .bell(family: .standard, rotation: nil))
+            target: DayOverride(day: target, type: .bell(family: .standard))
         ]))
         #expect(overridden.kind == .school)
         #expect(overridden.family == .standard)
@@ -171,89 +171,5 @@ import Foundation
         #expect(timeline.kind == .unknownType(name: "Wacky Hat Day"))
         #expect(timeline.scheduleLabel == "Wacky Hat Day")
         #expect(timeline.blocks.isEmpty)
-    }
-}
-
-@Suite struct EDRotationInferenceTests {
-    @Test func twoDayRangeInfersBothRotations() throws {
-        // Thu 12/17/2026 + Fri 12/18/2026.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-
-        let dayOne = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map))
-        #expect(dayOne.rotation == .rotation1)
-        #expect(!dayOne.rotationUncertain)
-        #expect(dayOne.blocks.map(\.id) == ["6", "2", "3", "4", "makeup"])
-        #expect(dayOne.dayNote == "Finals Day 1")
-
-        let dayTwo = resolveDay(day(2026, 12, 18), inputs: TestSupport.inputs(map: map))
-        #expect(dayTwo.rotation == .rotation2)
-        #expect(!dayTwo.rotationUncertain)
-        #expect(dayTwo.blocks.map(\.id) == ["5", "1", "7", "8", "makeup"])
-    }
-
-    @Test func rangeCrossingAWeekendCountsSchoolDaysOnly() throws {
-        // Fri 12/18/2026, weekend, Mon 12/21/2026.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/18/2026-12/21/2026"]}"#)
-        let friday = resolveDay(day(2026, 12, 18), inputs: TestSupport.inputs(map: map))
-        #expect(friday.rotation == .rotation1)
-        #expect(!friday.rotationUncertain)
-
-        let monday = resolveDay(day(2026, 12, 21), inputs: TestSupport.inputs(map: map))
-        #expect(monday.rotation == .rotation2)
-        #expect(!monday.rotationUncertain)
-    }
-
-    @Test func weekendInsideAFinalsRangeStaysAWeekend() throws {
-        // Fri 12/18/2026 and Mon 12/21/2026 are finals; the weekend between
-        // gets no bells, badge, notifications, or widget countdowns.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/18/2026-12/21/2026"]}"#)
-        for target in [day(2026, 12, 19), day(2026, 12, 20)] {
-            let timeline = resolveDay(target, inputs: TestSupport.inputs(map: map))
-            #expect(timeline.kind == .weekend, "\(target)")
-            #expect(timeline.blocks.isEmpty, "\(target)")
-            #expect(!timeline.rotationUncertain, "\(target)")
-        }
-    }
-
-    @Test func standaloneDateIsUncertainRotation1() throws {
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026"]}"#)
-        let timeline = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map))
-        #expect(timeline.rotation == .rotation1)
-        #expect(timeline.rotationUncertain)
-    }
-
-    @Test func deepOrdinalsAlternateButFlagUncertain() throws {
-        // Mon 12/14/2026 through Thu 12/17/2026.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/14/2026-12/17/2026"]}"#)
-        let expectations: [(DayKey, EDRotation, Bool)] = [
-            (day(2026, 12, 14), .rotation1, false),
-            (day(2026, 12, 15), .rotation2, false),
-            (day(2026, 12, 16), .rotation1, true),
-            (day(2026, 12, 17), .rotation2, true),
-        ]
-        for (target, rotation, uncertain) in expectations {
-            let timeline = resolveDay(target, inputs: TestSupport.inputs(map: map))
-            #expect(timeline.rotation == rotation, "\(target)")
-            #expect(timeline.rotationUncertain == uncertain, "\(target)")
-        }
-    }
-
-    @Test func overrideWithRotationIsCertain() {
-        let target = day(2026, 12, 17)
-        let overrides = [target: DayOverride(
-            day: target, type: .bell(family: .earlyDismissal, rotation: .rotation2))]
-        let timeline = resolveDay(target, inputs: TestSupport.inputs(overrides: overrides))
-        #expect(timeline.rotation == .rotation2)
-        #expect(!timeline.rotationUncertain)
-        #expect(timeline.provenance == .override)
-    }
-
-    @Test func overrideWithoutRotationStaysUncertain() {
-        let target = day(2026, 12, 17)
-        let overrides = [target: DayOverride(
-            day: target, type: .bell(family: .earlyDismissal, rotation: nil))]
-        let timeline = resolveDay(target, inputs: TestSupport.inputs(overrides: overrides))
-        #expect(timeline.rotation == .rotation1)
-        #expect(timeline.rotationUncertain)
     }
 }

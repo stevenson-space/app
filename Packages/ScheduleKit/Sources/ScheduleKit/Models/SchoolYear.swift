@@ -19,18 +19,6 @@ public struct DateSpan: Hashable, Codable, Sendable {
     public func contains(_ day: DayKey) -> Bool {
         start <= day && day <= end
     }
-
-    /// Every day in the span, in order. Spans are at most school-year sized;
-    /// a hard bound guards against corrupt data.
-    public func days(calendar: Calendar = SchoolTime.calendar, limit: Int = 400) -> [DayKey] {
-        var result: [DayKey] = []
-        var current = start
-        while current <= end && result.count < limit {
-            result.append(current)
-            current = current.advanced(by: 1, calendar: calendar)
-        }
-        return result
-    }
 }
 
 public struct SchoolBreak: Hashable, Sendable {

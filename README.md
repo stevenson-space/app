@@ -2,7 +2,7 @@
 
 iOS bell-schedule app for Adlai E. Stevenson High School (D125). One glance answers:
 **what period is it, how long until it changes, and what's next** — especially on the
-days the normal times are wrong (Late Arrival, finals, assemblies, e-learning days).
+days the normal times are wrong (Late Arrival, assemblies, e-learning days).
 
 Developed by [Shankar Krishnamurthy](https://github.com/ShankarK2009)
  and [Rishabh Sinha](https://github.com/RishabhSinha2009).
@@ -134,8 +134,7 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
 
 1. **Bell tables** (`Packages/ScheduleKit/Sources/ScheduleKit/Resources/bell-schedules.json`)
    — bundled, ship with the app. If the school changes bell times, edit this file
-   and ship an update. The test suite validates ordering, A/B tiling, and both
-   Early Dismissal rotations on every run.
+   and ship an update. The test suite checks block ordering and A/B tiling on every run.
 
 2. **School-year boundaries** (`Packages/ScheduleKit/Sources/ScheduleKit/Models/SchoolYear.swift` →
    `SchoolYearCatalog`) — bundled Swift constants. **Each year, append the new
@@ -149,12 +148,10 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
    `schedule-dates.json` the website reads, and serves the map under
    `scheduleDates` inside an envelope of build metadata. It lists
    only exceptions (`Late Arrival`, `Activity Period`, `PM Assembly`,
-   `Early Dismissal`, `No School`, `Asynchronous`); unlisted in-session weekdays
+   `No School`, `Asynchronous`). Unlisted in-session weekdays
    are Standard. Ranges use `"12/17/2026-12/18/2026"`. A weekend inside a range
    stays a weekend unless the range is `No School`; to schedule a weekend, list
-   that date on its own. Early Dismissal rotation
-   is inferred from position within a range (1st school-weekday → periods
-   6·2·3·4, 2nd → 5·1·7·8). The app refetches with ETag on launch/foreground
+   that date on its own. The app refetches with ETag on launch/foreground
    (throttled to 1 h after a successful check, 5 min after a failed one) and
    always keeps the last good copy if a fetch or parse fails.
    The site is rebuilt nightly, which restamps the file; a refresh counts as a
@@ -191,7 +188,7 @@ deadline. Future timestamps cannot suppress a reminder after a clock correction.
   and `swift test --package-path Packages/StudentIDKit`
 - App build: `xcodebuild -scheme "Stevenson Space" -destination 'generic/platform=iOS Simulator' build`
 - **Time travel**: DEBUG builds have a Developer section in Settings — jump the
-  app clock to any instant or use one-tap scenarios (finals rotations, async
+  app clock to any instant or use one-tap scenarios (Late Arrival, async
   days, breaks…). A purple banner shows whenever the clock is shifted.
 - Pending-notification inspector: Settings → Developer — Notifications.
 
