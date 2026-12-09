@@ -81,6 +81,7 @@ conditions; **Improvement** = optional quality work.
 | 4 | Low | Bug | Lunch tab's "today" is not observable, so it can go stale after midnight | Fixed in `badb983`, `360065f` |
 | 5 | Low | Improvement | Subject-emoji rule table is rebuilt on every call, and has no tests | Fixed in `ddff239`, `e477540` |
 | 6 | Low | Bug (docs) | Photo-store comment recommends moving the ID photo into the App Group | Fixed in `6764fc2` |
+| 7 | Medium | Bug (UX) | "Rotation unverified — tap to fix" could not be fixed in release builds | Fixed in `419c2fd`. Finals rotation later removed in `ecd3bbe`. |
 | 8 | Low | Improvement | Past overrides are never pruned | Documented |
 | 9 | Low | Improvement | The ID photo is rewritten on every launch | Documented |
 | 10 | Low | Potential | ID import reads the whole picked file into memory before size checks | Documented |
@@ -212,6 +213,12 @@ widgets. A maintainer who followed the comment would break that promise.
 
 **Fix.** Rewrite the comment to state the actual rule: the photo stays out of
 the App Group on purpose.
+
+### 7. "Rotation unverified — tap to fix" could not be fixed in release builds — Medium, Bug (UX)
+
+The release-build override editor gained a finals rotation picker for Early
+Dismissal days in `419c2fd`. Finals schedules and rotation were later removed
+in `ecd3bbe`.
 
 ### 8. Past overrides are never pruned — Low, documented
 
