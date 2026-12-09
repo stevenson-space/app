@@ -331,32 +331,3 @@ private struct AlertTimingToggleStyle: ToggleStyle {
         }
     }
 }
-
-// MARK: - Settings summary
-
-extension NotificationPrefs {
-    /// What's on, in a line, for the Settings row: "5 min before the bell ·
-    /// Special days the night before and that morning".
-    var settingsSummary: String {
-        summaryParts.isEmpty ? "Off" : summaryParts.joined(separator: " · ")
-    }
-
-    /// The same line for VoiceOver, which can skip the middle dot.
-    var spokenSettingsSummary: String {
-        summaryParts.isEmpty ? "Off" : summaryParts.joined(separator: ", ")
-    }
-
-    private var summaryParts: [String] {
-        var parts: [String] = []
-        if blockEndEnabled {
-            parts.append(blockEndLeadMinutes == 0 ? "At the bell" : "\(blockEndLeadMinutes) min before the bell")
-        }
-        switch (dayBeforeEnabled, morningEnabled) {
-        case (true, true): parts.append("Special days the night before and that morning")
-        case (true, false): parts.append("Special days the night before")
-        case (false, true): parts.append("Special days that morning")
-        case (false, false): break
-        }
-        return parts
-    }
-}

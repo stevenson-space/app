@@ -36,23 +36,12 @@ struct SettingsView: View {
 
     // MARK: - Notifications
 
-    /// One row that says what's on; the choices live on their own page.
     private var notificationsSection: some View {
         Section {
             NavigationLink {
                 NotificationSettingsView()
             } label: {
-                Label {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Notifications")
-                        Text(model.prefs.settingsSummary)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel(model.prefs.spokenSettingsSummary)
-                    }
-                } icon: {
-                    NotificationsRowIcon()
-                }
+                Label("Notifications", systemImage: "bell")
             }
         } header: {
             Text("Alerts")
@@ -165,20 +154,6 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .accessibilityHint("Opens in your browser")
-    }
-}
-
-/// The bell on an accent tile, like the app icon on the alerts it stands for.
-private struct NotificationsRowIcon: View {
-    @ScaledMetric(relativeTo: .body) private var size = 30.0
-
-    var body: some View {
-        Image(systemName: "bell.fill")
-            .font(.system(size: size * 0.55, weight: .semibold))
-            .foregroundStyle(StevensonPalette.onAccent)
-            .frame(width: size, height: size)
-            .background(StevensonPalette.accent,
-                        in: .rect(cornerRadius: size * 0.26, style: .continuous))
     }
 }
 
