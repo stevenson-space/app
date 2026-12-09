@@ -164,29 +164,36 @@ private struct NotificationPreview: View {
     let isOn: Bool
     let timeFormat: TimeFormatPref
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var iconSize = 38.0
 
     var body: some View {
         if let notification {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: iconSize * 0.5, weight: .semibold))
-                    .foregroundStyle(StevensonPalette.onAccent)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(StevensonPalette.accent,
-                                in: .rect(cornerRadius: iconSize * 0.24, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(notification.title)
-                            .font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 8)
-                        Text(fireTime(notification))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // The text gets the full width; the icon and time share
+                    // a row above it.
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            icon
+                            Spacer(minLength: 8)
+                            time(notification)
+                        }
+                        title(notification)
+                        message(notification)
                     }
-                    Text(notification.body)
-                        .font(.subheadline)
+                } else {
+                    HStack(spacing: 12) {
+                        icon
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(alignment: .firstTextBaseline) {
+                                title(notification)
+                                Spacer(minLength: 8)
+                                time(notification)
+                            }
+                            message(notification)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 14)
@@ -201,6 +208,31 @@ private struct NotificationPreview: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         }
+    }
+
+    private var icon: some View {
+        Image(systemName: symbol)
+            .font(.system(size: iconSize * 0.5, weight: .semibold))
+            .foregroundStyle(StevensonPalette.onAccent)
+            .frame(width: iconSize, height: iconSize)
+            .background(StevensonPalette.accent,
+                        in: .rect(cornerRadius: iconSize * 0.24, style: .continuous))
+    }
+
+    private func title(_ notification: PlannedNotification) -> some View {
+        Text(notification.title)
+            .font(.subheadline.weight(.semibold))
+    }
+
+    private func message(_ notification: PlannedNotification) -> some View {
+        Text(notification.body)
+            .font(.subheadline)
+    }
+
+    private func time(_ notification: PlannedNotification) -> some View {
+        Text(fireTime(notification))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
     }
 
     private func fireTime(_ notification: PlannedNotification) -> String {
@@ -245,6 +277,10 @@ private struct AlertTimingTile: View {
                 .opacity(isOn ? 1 : 0)
         }
         .animation(.default, value: isOn)
+        // VoiceOver reads a compact DatePicker as "Time Picker" whatever its
+        // label, so keep each time with its toggle under the tile's name.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }
 
