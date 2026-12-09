@@ -1,12 +1,11 @@
 import SwiftUI
 import ScheduleKit
 
-/// Notification settings, one card per kind of alert. Each card opens with a
+/// Notification settings, one kind of alert at a time. Each opens with a
 /// preview of its alert, worded by the real planner for the student's own
 /// classes, so every choice below it shows what will actually arrive.
 struct NotificationSettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Every minute from the bell itself to a quarter hour ahead.
     static let leadMinutes = Array(0...15)
@@ -100,21 +99,12 @@ struct NotificationSettingsView: View {
         }
 
         Section {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 10))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-            layout {
-                AlertTimingTile(title: "Night before", symbol: "moon",
-                                isOn: featureBinding(\.dayBeforeEnabled),
-                                time: alertTimeBinding(\.dayBeforeTime))
-                AlertTimingTile(title: "Morning of", symbol: "sun.max",
-                                isOn: featureBinding(\.morningEnabled),
-                                time: alertTimeBinding(\.morningTime))
-            }
-            // Equal heights side by side.
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
+            SpecialDayAlertRow(title: "Night before", symbol: "moon",
+                               isOn: featureBinding(\.dayBeforeEnabled),
+                               time: alertTimeBinding(\.dayBeforeTime))
+            SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
+                               isOn: featureBinding(\.morningEnabled),
+                               time: alertTimeBinding(\.morningTime))
         } footer: {
             Text("On days with a different bell schedule, like Late Arrival and assemblies, and on e-learning days. The night-before alert also covers days off, like holidays and breaks.")
         }
@@ -245,89 +235,59 @@ private struct NotificationPreview: View {
     }
 }
 
-// MARK: - Special-day timing tiles
+// MARK: - Special-day rows
 
-/// One moment for the special-day alert: a check-style toggle, with the time
-/// it fires beneath it.
-private struct AlertTimingTile: View {
+/// One moment for the special-day alert: its name, the time it fires, and a
+/// switch. Moves the time and switch under the name when they don't fit
+/// beside it, as at the larger text sizes.
+private struct SpecialDayAlertRow: View {
     let title: String
     let symbol: String
     @Binding var isOn: Bool
     @Binding var time: Date
 
-    private let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Toggle(title, isOn: $isOn)
-                .toggleStyle(AlertTimingToggleStyle(symbol: symbol))
-
-            DatePicker("\(title) alert time", selection: $time, displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                // Pin to Chicago so the displayed hour matches the stored
-                // HourMinute regardless of the device's own timezone.
-                .environment(\.calendar, SchoolTime.calendar)
-                .environment(\.timeZone, SchoolTime.timeZone)
-                .padding([.horizontal, .bottom], 14)
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                label
+                Spacer()
+                timePicker
+                toggle
+            }
+            VStack(alignment: .leading) {
+                label
+                HStack {
+                    timePicker
+                    Spacer()
+                    toggle
+                }
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground), in: shape)
-        .overlay {
-            shape.strokeBorder(.tint, lineWidth: 2)
-                .opacity(isOn ? 1 : 0)
-        }
-        .animation(.default, value: isOn)
         // VoiceOver reads a compact DatePicker as "Time Picker" whatever its
-        // label, so keep each time with its toggle under the tile's name.
+        // label, so keep each time with its switch under the row's name.
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
     }
-}
 
-/// The tile's tappable top half: a symbol and a check circle over the title.
-/// Built on a Button, so it keeps a toggle's behavior for touch, keyboard and
-/// VoiceOver.
-private struct AlertTimingToggleStyle: ToggleStyle {
-    let symbol: String
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            configuration.isOn.toggle()
-        } label: {
-            Content(symbol: symbol, isOn: configuration.isOn, label: configuration.label)
-        }
-        .buttonStyle(.plain)
+    private var label: some View {
+        Label(title, systemImage: symbol)
+            // The switch says the name.
+            .accessibilityHidden(true)
     }
 
-    private struct Content: View {
-        let symbol: String
-        let isOn: Bool
-        let label: Configuration.Label
+    private var timePicker: some View {
+        DatePicker("Alert time", selection: $time, displayedComponents: .hourAndMinute)
+            .labelsHidden()
+            // Pin to Chicago so the displayed hour matches the stored
+            // HourMinute regardless of the device's own timezone.
+            .environment(\.calendar, SchoolTime.calendar)
+            .environment(\.timeZone, SchoolTime.timeZone)
+    }
 
-        /// One height for every tile's symbol row: the sun stands taller than
-        /// the moon, and the titles below them should line up.
-        @ScaledMetric(relativeTo: .title3) private var symbolRowHeight = 28.0
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: symbol)
-                    Spacer()
-                    Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                }
-                .font(.title3)
-                .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .frame(height: symbolRowHeight)
-                .accessibilityHidden(true)
-
-                label
-                    .font(.headline)
-                    .foregroundStyle(isOn ? .primary : .secondary)
-            }
-            .padding([.horizontal, .top], 14)
-            .padding(.bottom, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
-        }
+    private var toggle: some View {
+        Toggle(title, isOn: $isOn)
+            .labelsHidden()
+            // Name and state first, then the time it fires.
+            .accessibilitySortPriority(1)
     }
 }
