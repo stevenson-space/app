@@ -132,15 +132,24 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
 
 ## Feedback
 
-The SHS Space workspace on UserJot has two public boards. Each link opens
-the feedback form with the corresponding board selected. Guests can post
-without an account.
+**Settings → Feedback Board** opens [All feedback](https://shs-space.userjot.com/feedback)
+in Safari inside the app. Guests can browse posts, vote, and comment. To
+post, tap **Submit feedback**, then tap the board name next to the paperclip
+to choose one category. UserJot reserves tags for the team.
 
-- [iOS App](https://shs-space.userjot.com/feedback/ios-app?openFeedback) covers the app and its widgets.
-- [Website](https://shs-space.userjot.com/feedback/website?openFeedback) covers stevenson.space.
+- [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) is the default for new ideas.
+- [App Bugs](https://shs-space.userjot.com/feedback/app-bugs) is for things that don't work as expected.
+- [Improvements](https://shs-space.userjot.com/feedback/improvements) is for changes to existing features.
+- [Questions](https://shs-space.userjot.com/feedback/questions) is for help using the app.
+- [Website](https://shs-space.userjot.com/feedback/website) is for stevenson.space.
 
-If you rename a board in UserJot, check its public URL and update the links
-that point to it. Verify the selected board in the form before posting.
+The [website submission link](https://shs-space.userjot.com/feedback/website?openFeedback)
+opens the form with Website selected. The app uses the combined feed so a
+board rename won't break its link.
+
+Keeping all five boards open for posts, comments, and votes requires
+[Starter or Pro](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
+On Free, only the two oldest boards accept new activity.
 
 ## Data sources and the yearly update runbook
 
