@@ -130,6 +130,18 @@ user’s settings; file protection does not prevent backup. See the
 builds kept the card in `UserDefaults`; `SharedStore` moves it to the Keychain on
 launch and deletes the plaintext copies only once the Keychain write succeeds.
 
+## Feedback
+
+The SHS Space workspace on UserJot has two public boards. Each link opens
+the feedback form with the corresponding board selected. Guests can post
+without an account.
+
+- [iOS App](https://shs-space.userjot.com/feedback/ios-app?openFeedback) covers the app and its widgets.
+- [Website](https://shs-space.userjot.com/feedback/website?openFeedback) covers stevenson.space.
+
+If you rename a board in UserJot, check its public URL and update the links
+that point to it. Verify the selected board in the form before posting.
+
 ## Data sources and the yearly update runbook
 
 1. **Bell tables** (`Packages/ScheduleKit/Sources/ScheduleKit/Resources/bell-schedules.json`)
