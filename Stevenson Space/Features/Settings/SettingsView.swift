@@ -9,7 +9,6 @@ struct SettingsView: View {
             Form {
                 myScheduleSection
                 notificationsSection
-                specialDayAlertsSection
                 overrideSection
                 appearanceSection
                 aboutSection
@@ -39,74 +38,14 @@ struct SettingsView: View {
 
     private var notificationsSection: some View {
         Section {
-            Toggle("End-of-period heads-up", isOn: featureBinding(\.blockEndEnabled))
-
-            if model.prefs.blockEndEnabled {
-                Stepper(model.prefs.blockEndLeadMinutes == 0
-                            ? "Alert at the bell"
-                            : "Lead time: \(model.prefs.blockEndLeadMinutes) min",
-                        value: Binding(
-                            get: { model.prefs.blockEndLeadMinutes },
-                            set: { newValue in model.updatePrefs { $0.blockEndLeadMinutes = newValue } }),
-                        in: 0...15)
+            NavigationLink {
+                NotificationSettingsView()
+            } label: {
+                Label("Notifications", systemImage: "bell")
             }
         } header: {
-            Text("Notifications")
-        } footer: {
-            if model.notificationAuthDenied {
-                Text("Notifications are turned off for this app in iOS Settings. Allow them there, then try again.")
-                    .foregroundStyle(.orange)
-            }
+            Text("Alerts")
         }
-    }
-
-    /// The same alert at two moments: the day before a special day, and that
-    /// morning. Either, both, or neither.
-    private var specialDayAlertsSection: some View {
-        Section {
-            Toggle("Day before", isOn: featureBinding(\.dayBeforeEnabled))
-            if model.prefs.dayBeforeEnabled {
-                alertTimePicker(\.dayBeforeTime)
-            }
-
-            Toggle("Morning of", isOn: featureBinding(\.morningEnabled))
-            if model.prefs.morningEnabled {
-                alertTimePicker(\.morningTime)
-            }
-        } header: {
-            Text("Special-Day Alerts")
-        } footer: {
-            Text("On days with a different bell schedule, like Late Arrival and assemblies, and on e-learning days. The day-before alert also covers days off, like holidays and breaks.")
-        }
-    }
-
-    /// Turning a notification on asks for permission first; see
-    /// `AppModel.setNotificationFeatureEnabled`.
-    private func featureBinding(_ feature: WritableKeyPath<NotificationPrefs, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { model.prefs[keyPath: feature] },
-            set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
-    }
-
-    private func alertTimePicker(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> some View {
-        DatePicker("Alert time", selection: alertTimeBinding(time),
-                   displayedComponents: .hourAndMinute)
-            // Pin to Chicago so the displayed hour matches the stored
-            // HourMinute regardless of the device's own timezone.
-            .environment(\.calendar, SchoolTime.calendar)
-            .environment(\.timeZone, SchoolTime.timeZone)
-    }
-
-    private func alertTimeBinding(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
-        Binding(
-            get: {
-                model.today.date(at: model.prefs[keyPath: time]) ?? Date()
-            },
-            set: { newValue in
-                let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
-                guard let hour = components.hour, let minute = components.minute else { return }
-                model.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
-            })
     }
 
     // MARK: - Override
