@@ -132,24 +132,19 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
 
 ## Feedback
 
-**Settings → Feedback Board** opens [All feedback](https://shs-space.userjot.com/feedback)
-in Safari inside the app. Guests can browse posts, vote, and comment. To
-post, tap **Submit feedback**, then tap the board name next to the paperclip
-to choose one category. UserJot reserves tags for the team.
+**Settings → Feedback Board** opens all iOS app posts in Safari inside the
+app. Guests can browse, vote, comment, and post. To categorize a post, tap
+**Submit feedback**, then tap the board name to choose **Bugs** or
+**Feature Requests**. Posts and comments are public.
 
-- [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) is the default for new ideas.
-- [App Bugs](https://shs-space.userjot.com/feedback/app-bugs) is for things that don't work as expected.
-- [Improvements](https://shs-space.userjot.com/feedback/improvements) is for changes to existing features.
-- [Questions](https://shs-space.userjot.com/feedback/questions) is for help using the app.
-- [Website](https://shs-space.userjot.com/feedback/website) is for stevenson.space.
+The app and website use separate UserJot workspaces. Each has two public
+boards, which fits the [Free plan](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
+Use the website feed when adding feedback to stevenson.space.
 
-The [website submission link](https://shs-space.userjot.com/feedback/website?openFeedback)
-opens the form with Website selected. The app uses the combined feed so a
-board rename won't break its link.
-
-Keeping all five boards open for posts, comments, and votes requires
-[Starter or Pro](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
-On Free, only the two oldest boards accept new activity.
+| Product | All posts | Report a problem | Suggest a change |
+| --- | --- | --- | --- |
+| iOS app | [All feedback](https://shs-space-ios.userjot.com/feedback) | [Bugs](https://shs-space-ios.userjot.com/feedback/bugs) | [Feature Requests](https://shs-space-ios.userjot.com/feedback/feature-requests) |
+| Website | [All feedback](https://shs-space.userjot.com/feedback) | [Bugs](https://shs-space.userjot.com/feedback/bugs) | [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) |
 
 ## Data sources and the yearly update runbook
 
