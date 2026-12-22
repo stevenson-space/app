@@ -1,8 +1,11 @@
+import SafariServices
 import SwiftUI
 import ScheduleKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(SceneNavigation.self) private var navigation
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -11,6 +14,7 @@ struct SettingsView: View {
                 notificationsSection
                 overrideSection
                 appearanceSection
+                feedbackSection
                 aboutSection
                 #if DEBUG
                 DeveloperSection()
@@ -101,6 +105,27 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Feedback
+
+    private var feedbackSection: some View {
+        Section {
+            Button("Send App Feedback", systemImage: "bubble.left.and.bubble.right", action: showFeedback)
+                .accessibilityHint("Opens the public iOS App board on UserJot")
+        } footer: {
+            Text("Posts on UserJot are public. Leave out your student ID, schedule, and other personal details.")
+        }
+    }
+
+    private func showFeedback() {
+        let url = URL(string: "https://shs-space.userjot.com/feedback/ios-app?openFeedback")!
+        guard let presenter = navigation.window?.rootViewController else {
+            openURL(url)
+            return
+        }
+        guard presenter.presentedViewController == nil else { return }
+        presenter.present(SFSafariViewController(url: url), animated: true)
     }
 
     // MARK: - About
