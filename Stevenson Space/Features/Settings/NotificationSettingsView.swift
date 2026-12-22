@@ -43,39 +43,19 @@ struct NotificationSettingsView: View {
 
     // MARK: - Before the bell
 
-    @ViewBuilder
     private var bellSections: some View {
-        if let preview = bellPreview {
-            Section {
-                NotificationPreview(notification: preview, symbol: "bell.fill",
-                                    isOn: model.prefs.blockEndEnabled,
-                                    timeFormat: model.config.timeFormat)
-            } header: {
-                Text("Before the Bell")
-            }
-
-            Section {
-                bellControls
-            }
-        } else {
-            Section {
-                bellControls
-            } header: {
-                Text("Before the Bell")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var bellControls: some View {
-        Toggle("Before a period ends", isOn: featureBinding(\.blockEndEnabled))
-        if model.prefs.blockEndEnabled {
-            Picker("How early", selection: leadBinding) {
-                ForEach(Self.leadMinutes, id: \.self) { minutes in
-                    Text(Self.leadLabel(minutes)).tag(minutes)
+        alertSections("Before the Bell",
+                      preview: bellPreview, symbol: "bell.fill",
+                      isOn: model.prefs.blockEndEnabled) {
+            Toggle("Before a period ends", isOn: featureBinding(\.blockEndEnabled))
+            if model.prefs.blockEndEnabled {
+                Picker("How early", selection: leadBinding) {
+                    ForEach(Self.leadMinutes, id: \.self) { minutes in
+                        Text(Self.leadLabel(minutes)).tag(minutes)
+                    }
                 }
+                .pickerStyle(.menu)
             }
-            .pickerStyle(.menu)
         }
     }
 
@@ -104,45 +84,51 @@ struct NotificationSettingsView: View {
 
     /// The same alert at two moments: the day before a special day, and that
     /// morning. Either, both, or neither.
-    @ViewBuilder
     private var specialDaySections: some View {
-        if let preview = specialDayPreview {
-            Section {
-                NotificationPreview(notification: preview, symbol: "calendar",
-                                    isOn: model.prefs.dayBeforeEnabled || model.prefs.morningEnabled,
-                                    timeFormat: model.config.timeFormat)
-            } header: {
-                Text("Special Days")
-            }
-
-            Section {
-                specialDayControls
-            } footer: {
-                specialDayFooter
-            }
-        } else {
-            Section {
-                specialDayControls
-            } header: {
-                Text("Special Days")
-            } footer: {
-                specialDayFooter
-            }
+        alertSections("Special Days",
+                      preview: specialDayPreview, symbol: "calendar",
+                      isOn: model.prefs.dayBeforeEnabled || model.prefs.morningEnabled,
+                      footer: "For days on a different schedule, like Late Arrival or Activity Period. Night before also covers days off.") {
+            SpecialDayAlertRow(title: "Night before", symbol: "moon",
+                               isOn: featureBinding(\.dayBeforeEnabled),
+                               time: alertTimeBinding(\.dayBeforeTime))
+            SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
+                               isOn: featureBinding(\.morningEnabled),
+                               time: alertTimeBinding(\.morningTime))
         }
     }
 
     @ViewBuilder
-    private var specialDayControls: some View {
-        SpecialDayAlertRow(title: "Night before", symbol: "moon",
-                           isOn: featureBinding(\.dayBeforeEnabled),
-                           time: alertTimeBinding(\.dayBeforeTime))
-        SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
-                           isOn: featureBinding(\.morningEnabled),
-                           time: alertTimeBinding(\.morningTime))
-    }
+    private func alertSections<Controls: View>(
+        _ title: LocalizedStringKey,
+        preview: PlannedNotification?,
+        symbol: String,
+        isOn: Bool,
+        footer: LocalizedStringKey? = nil,
+        @ViewBuilder controls: () -> Controls
+    ) -> some View {
+        if let preview {
+            Section {
+                NotificationPreview(notification: preview, symbol: symbol,
+                                    isOn: isOn, timeFormat: model.config.timeFormat)
+            } header: {
+                Text(title)
+            }
 
-    private var specialDayFooter: some View {
-        Text("For days on a different schedule, like Late Arrival or Activity Period. Night before also covers days off.")
+            Section {
+                controls()
+            } footer: {
+                if let footer { Text(footer) }
+            }
+        } else {
+            Section {
+                controls()
+            } header: {
+                Text(title)
+            } footer: {
+                if let footer { Text(footer) }
+            }
+        }
     }
 
     /// The alert for a Late Arrival day: the night-before one when it's on or
@@ -193,6 +179,7 @@ private struct NotificationPreview: View {
     @ScaledMetric(relativeTo: .subheadline) private var iconSize = 38.0
 
     var body: some View {
+        let timeText = fireTime
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 // The text gets the full width; the icon and time share
@@ -201,21 +188,21 @@ private struct NotificationPreview: View {
                     HStack {
                         icon
                         Spacer(minLength: 8)
-                        time(notification)
+                        time(timeText)
                     }
-                    title(notification)
-                    message(notification)
+                    title
+                    message
                 }
             } else {
                 HStack(spacing: 12) {
                     icon
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline) {
-                            title(notification)
+                            title
                             Spacer(minLength: 8)
-                            time(notification)
+                            time(timeText)
                         }
-                        message(notification)
+                        message
                     }
                 }
             }
@@ -228,7 +215,7 @@ private struct NotificationPreview: View {
         .animation(.default, value: isOn)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview")
-        .accessibilityValue(spokenValue(notification))
+        .accessibilityValue(spokenValue(time: timeText))
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets())
     }
@@ -242,28 +229,28 @@ private struct NotificationPreview: View {
                         in: .rect(cornerRadius: iconSize * 0.24, style: .continuous))
     }
 
-    private func title(_ notification: PlannedNotification) -> some View {
+    private var title: some View {
         Text(notification.title)
             .font(.subheadline.weight(.semibold))
     }
 
-    private func message(_ notification: PlannedNotification) -> some View {
+    private var message: some View {
         Text(notification.body)
             .font(.subheadline)
     }
 
-    private func time(_ notification: PlannedNotification) -> some View {
-        Text(fireTime(notification))
+    private func time(_ text: String) -> some View {
+        Text(text)
             .font(.footnote)
             .foregroundStyle(.secondary)
     }
 
-    private func fireTime(_ notification: PlannedNotification) -> String {
+    private var fireTime: String {
         notification.fireDate().map { TimeDisplay.time($0, timeFormat) } ?? ""
     }
 
-    private func spokenValue(_ notification: PlannedNotification) -> String {
-        let parts = [isOn ? nil : "Off", notification.title, notification.body, fireTime(notification)]
+    private func spokenValue(time: String) -> String {
+        let parts = [isOn ? nil : "Off", notification.title, notification.body, time]
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 }

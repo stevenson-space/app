@@ -523,7 +523,10 @@ final class AppModel {
     private(set) var notificationAuthDenied = false
 
     func refreshNotificationAuthorization() async {
-        notificationAuthDenied = await NotificationScheduler.shared.isAuthorizationDenied()
+        let denied = await NotificationScheduler.shared.isAuthorizationDenied()
+        if denied != notificationAuthDenied {
+            notificationAuthDenied = denied
+        }
     }
 
     /// Enabling a notification feature must clear the system permission first;
