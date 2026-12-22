@@ -111,15 +111,15 @@ struct SettingsView: View {
 
     private var feedbackSection: some View {
         Section {
-            Button("Send App Feedback", systemImage: "bubble.left.and.bubble.right", action: showFeedback)
-                .accessibilityHint("Opens the public iOS App board on UserJot")
+            Button("Feedback Board", systemImage: "bubble.left.and.bubble.right", action: showFeedbackBoard)
+                .accessibilityHint("Opens the public board on UserJot to browse, vote, and post")
         } footer: {
-            Text("Posts on UserJot are public. Leave out your student ID, schedule, and other personal details.")
+            Text("Report bugs, suggest features, and vote on ideas. Posts are public. Leave out your student ID, schedule, and other personal details.")
         }
     }
 
-    private func showFeedback() {
-        let url = URL(string: "https://shs-space.userjot.com/feedback/ios-app?openFeedback")!
+    private func showFeedbackBoard() {
+        let url = URL(string: "https://shs-space.userjot.com/feedback")!
         guard let presenter = navigation.window?.rootViewController else {
             openURL(url)
             return

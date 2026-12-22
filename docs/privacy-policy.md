@@ -132,7 +132,7 @@ usage data until the related bugs are resolved. See
 
 ## Public feedback
 
-**Settings → Send App Feedback** opens our public feedback board in a Safari
+**Settings → Feedback Board** opens our public feedback board in a Safari
 view. UserJot hosts the board and receives the connection details needed to
 load it, including your IP address. The app does not attach your student ID,
 schedule, preferences, or any account information.
