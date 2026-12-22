@@ -1,6 +1,6 @@
 # Stevenson Space Privacy Policy
 
-Last updated: November 10, 2026
+Last updated: December 22, 2026
 
 ## About this policy
 
@@ -129,6 +129,24 @@ information only to troubleshoot and improve the app and do not share it with
 third parties. Apple retains feedback for one year and may retain crash and
 usage data until the related bugs are resolved. See
 [Apple’s TestFlight privacy information](https://www.apple.com/legal/privacy/data/en/test-flight/).
+
+## Public feedback
+
+**Settings → Send App Feedback** opens our public feedback board in a Safari
+view. UserJot hosts the board and receives the connection details needed to
+load it, including your IP address. The app does not attach your student ID,
+schedule, preferences, or any account information.
+
+You can post as a guest. Anyone can read your posts and comments and see
+images you attach. Please leave out student IDs, schedules, and other
+personal details. We use feedback to fix problems and improve the app.
+
+UserJot uses a cookie to recognize your
+[guest session](https://feedback.userjot.com/help/articles/guest-feedback).
+While that session is active, you can edit or delete your posts and comments.
+If you sign in to UserJot in the same browser, it can link your guest activity
+to your account. To request removal of a post, email
+[privacy@stevenson.space](mailto:privacy@stevenson.space) with the post link.
 
 ## Retention, deletion, and your choices
 
