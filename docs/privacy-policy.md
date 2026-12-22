@@ -132,8 +132,9 @@ usage data until the related bugs are resolved. See
 
 ## Public feedback
 
-**Settings → Feedback Board** opens our public feedback board in a Safari
-view. UserJot hosts the board and receives the connection details needed to
+**Settings → Feedback Board** opens the
+[public app feedback board](https://shs-space-ios.userjot.com/feedback)
+in a Safari view. UserJot hosts the board and receives the connection details needed to
 load it, including your IP address. The app does not attach your student ID,
 schedule, preferences, or any account information.
 
