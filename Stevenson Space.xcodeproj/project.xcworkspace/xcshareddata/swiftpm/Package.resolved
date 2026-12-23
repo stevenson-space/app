@@ -1,0 +1,15 @@
+{
+  "originHash" : "01fae5ac239b873216bc643d1820a422a8db3a8c818feaf0e0a095bf59f3ad48",
+  "pins" : [
+    {
+      "identity" : "userjot-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/UserJot/userjot-ios.git",
+      "state" : {
+        "revision" : "9ca1fb3a7e4a108d23f65945e186ac7c47ff2540",
+        "version" : "0.4.0"
+      }
+    }
+  ],
+  "version" : 3
+}

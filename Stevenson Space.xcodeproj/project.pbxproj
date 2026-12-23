@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		905622C1300F25D400F40B5E /* ScheduleKit in Frameworks */ = {isa = PBXBuildFile; productRef = 905622C0300F25D400F40B5E /* ScheduleKit */; };
 		90563A01300F25D400F40B5E /* StudentIDKit in Frameworks */ = {isa = PBXBuildFile; productRef = 90563A02300F25D400F40B5E /* StudentIDKit */; };
+		91F2D7D830C8E25500AF47F2 /* UserJot in Frameworks */ = {isa = PBXBuildFile; productRef = 91F2D7D730C8E25500AF47F2 /* UserJot */; };
 		A18000000000000000000008 /* ScheduleKit in Frameworks */ = {isa = PBXBuildFile; productRef = A18000000000000000000007 /* ScheduleKit */; };
 		A1800000000000000000000A /* ScheduleWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A18000000000000000000001 /* ScheduleWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A19000000000000000000001 /* Stevenson Space/Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A19000000000000000000002 /* Stevenson Space/Assets.xcassets */; };
@@ -77,6 +78,7 @@
 			files = (
 				905622C1300F25D400F40B5E /* ScheduleKit in Frameworks */,
 				90563A01300F25D400F40B5E /* StudentIDKit in Frameworks */,
+				91F2D7D830C8E25500AF47F2 /* UserJot in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -134,6 +136,7 @@
 			packageProductDependencies = (
 				905622C0300F25D400F40B5E /* ScheduleKit */,
 				90563A02300F25D400F40B5E /* StudentIDKit */,
+				91F2D7D730C8E25500AF47F2 /* UserJot */,
 			);
 			productName = "Stevenson Space";
 			productReference = 905622A8300F25D400F40B5E /* Stevenson Space.app */;
@@ -202,6 +205,7 @@
 			packageReferences = (
 				905622C2300F25D400F40B5E /* XCLocalSwiftPackageReference "Packages/ScheduleKit" */,
 				90563A03300F25D400F40B5E /* XCLocalSwiftPackageReference "Packages/StudentIDKit" */,
+				91F2D7D630C8E25500AF47F2 /* XCRemoteSwiftPackageReference "userjot-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 905622A9300F25D400F40B5E /* Products */;
@@ -551,6 +555,17 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		91F2D7D630C8E25500AF47F2 /* XCRemoteSwiftPackageReference "userjot-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/UserJot/userjot-ios.git";
+			requirement = {
+				kind = exactVersion;
+				version = 0.4.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		905622C0300F25D400F40B5E /* ScheduleKit */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -559,6 +574,11 @@
 		90563A02300F25D400F40B5E /* StudentIDKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = StudentIDKit;
+		};
+		91F2D7D730C8E25500AF47F2 /* UserJot */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 91F2D7D630C8E25500AF47F2 /* XCRemoteSwiftPackageReference "userjot-ios" */;
+			productName = UserJot;
 		};
 		A18000000000000000000007 /* ScheduleKit */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,8 +1,10 @@
 import SwiftUI
 import ScheduleKit
+import UserJot
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @State private var showingFeedback = false
 
     var body: some View {
         NavigationStack {
@@ -11,12 +13,30 @@ struct SettingsView: View {
                 notificationsSection
                 overrideSection
                 appearanceSection
+                feedbackSection
                 aboutSection
                 #if DEBUG
                 DeveloperSection()
                 #endif
             }
             .navigationTitle("Settings")
+        }
+        .sheet(isPresented: $showingFeedback) {
+            NavigationStack {
+                UserJotFeedbackView()
+                    .navigationTitle("Feedback Board")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", systemImage: "xmark") { showingFeedback = false }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Link(destination: URL(string: "https://shs-space-ios.userjot.com/feedback")!) {
+                                Label("Open in Browser", systemImage: "safari")
+                            }
+                        }
+                    }
+            }
         }
     }
 
@@ -100,6 +120,23 @@ struct SettingsView: View {
                     Text(pref.displayName).tag(pref)
                 }
             }
+        }
+    }
+
+    // MARK: - Feedback
+
+    // Setup fetches the board address. Run it once, only on the first request for feedback.
+    private static let configureFeedback: Void = UserJot.setup(projectId: "cmxz2e0e7003h0ko7zr3p8krt")
+
+    private var feedbackSection: some View {
+        Section {
+            Button("Feedback Board", systemImage: "bubble.left.and.bubble.right") {
+                _ = Self.configureFeedback
+                showingFeedback = true
+            }
+            .accessibilityHint("Opens the public iOS app board on UserJot to browse, vote, and post")
+        } footer: {
+            Text("Report app bugs, request features, and vote on ideas. Posts are public. Leave out your student ID, schedule, and other personal details.")
         }
     }
 
