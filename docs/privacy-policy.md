@@ -132,11 +132,11 @@ usage data until the related bugs are resolved. See
 
 ## Public feedback
 
-**Settings → Feedback Board** opens the
-[public app feedback board](https://shs-space-ios.userjot.com/feedback)
-in a Safari view. UserJot hosts the board and receives the connection details needed to
-load it, including your IP address. The app does not attach your student ID,
-schedule, preferences, or any account information.
+The app first contacts UserJot when you tap **Settings → Feedback Board**.
+UserJot’s Swift SDK opens the [public app feedback board](https://shs-space-ios.userjot.com/feedback)
+inside the app. UserJot receives your IP address, device type (iPhone or iPad),
+operating system version, app version, and SDK version. The app does not
+send UserJot your student ID, schedule, preferences, or account information.
 
 You can post as a guest. Anyone can read your posts and comments and see
 images you attach. Please leave out student IDs, schedules, and other
@@ -145,8 +145,9 @@ personal details. We use feedback to fix problems and improve the app.
 UserJot uses a cookie to recognize your
 [guest session](https://feedback.userjot.com/help/articles/guest-feedback).
 While that session is active, you can edit or delete your posts and comments.
-If you sign in to UserJot in the same browser, it can link your guest activity
-to your account. To request removal of a post, email
+The in-app board and your browser can have separate guest sessions. If you
+sign in to UserJot in the same session, it can link your guest activity to
+your account. To request removal of a post, email
 [privacy@stevenson.space](mailto:privacy@stevenson.space) with the post link.
 
 ## Retention, deletion, and your choices

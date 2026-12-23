@@ -1,11 +1,10 @@
-import SafariServices
 import SwiftUI
 import ScheduleKit
+import UserJot
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(SceneNavigation.self) private var navigation
-    @Environment(\.openURL) private var openURL
+    @State private var showingFeedback = false
 
     var body: some View {
         NavigationStack {
@@ -21,6 +20,23 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("Settings")
+        }
+        .sheet(isPresented: $showingFeedback) {
+            NavigationStack {
+                UserJotFeedbackView()
+                    .navigationTitle("Feedback Board")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close", systemImage: "xmark") { showingFeedback = false }
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Link(destination: URL(string: "https://shs-space-ios.userjot.com/feedback")!) {
+                                Label("Open in Browser", systemImage: "safari")
+                            }
+                        }
+                    }
+            }
         }
     }
 
@@ -109,23 +125,19 @@ struct SettingsView: View {
 
     // MARK: - Feedback
 
+    // Setup fetches the board address. Run it once, only on the first request for feedback.
+    private static let configureFeedback: Void = UserJot.setup(projectId: "cmxz2e0e7003h0ko7zr3p8krt")
+
     private var feedbackSection: some View {
         Section {
-            Button("Feedback Board", systemImage: "bubble.left.and.bubble.right", action: showFeedbackBoard)
-                .accessibilityHint("Opens the public iOS app board on UserJot to browse, vote, and post")
+            Button("Feedback Board", systemImage: "bubble.left.and.bubble.right") {
+                _ = Self.configureFeedback
+                showingFeedback = true
+            }
+            .accessibilityHint("Opens the public iOS app board on UserJot to browse, vote, and post")
         } footer: {
             Text("Report app bugs, request features, and vote on ideas. Posts are public. Leave out your student ID, schedule, and other personal details.")
         }
-    }
-
-    private func showFeedbackBoard() {
-        let url = URL(string: "https://shs-space-ios.userjot.com/feedback")!
-        guard let presenter = navigation.window?.rootViewController else {
-            openURL(url)
-            return
-        }
-        guard presenter.presentedViewController == nil else { return }
-        presenter.present(SFSafariViewController(url: url), animated: true)
     }
 
     // MARK: - About

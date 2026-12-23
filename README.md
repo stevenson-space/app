@@ -132,11 +132,17 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
 
 ## Feedback
 
-**Settings → Feedback Board** opens all iOS app posts in Safari inside the
-app. Guests can browse, vote, comment, and post. To categorize a post, tap
+**Settings → Feedback Board** opens all iOS app posts in a sheet. Tap the
+compass to open the same board in a browser if the sheet fails to load.
+Guests can browse, vote, comment, and post. To categorize a post, tap
 **Submit feedback**, then tap the board name. Choose **Bugs & Issues** for
 problems like an incorrect schedule or a missing menu, or **Feature Requests**
 for new ideas and improvements. Posts and comments are public.
+
+The app target pins the [UserJot Swift SDK](https://github.com/UserJot/userjot-ios/releases/tag/0.4.0)
+to 0.4.0. The first tap initializes the SDK with the public iOS project ID.
+`UserJotFeedbackView` displays the hosted board in a web view. The app does
+not call `identify` or use automatic login.
 
 The app and website use separate UserJot workspaces. Each has two public
 boards, which fits the [Free plan](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
