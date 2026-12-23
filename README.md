@@ -134,8 +134,9 @@ launch and deletes the plaintext copies only once the Keychain write succeeds.
 
 **Settings → Feedback Board** opens all iOS app posts in Safari inside the
 app. Guests can browse, vote, comment, and post. To categorize a post, tap
-**Submit feedback**, then tap the board name to choose **Bugs** or
-**Feature Requests**. Posts and comments are public.
+**Submit feedback**, then tap the board name. Choose **Bugs & Issues** for
+problems like an incorrect schedule or a missing menu, or **Feature Requests**
+for new ideas and improvements. Posts and comments are public.
 
 The app and website use separate UserJot workspaces. Each has two public
 boards, which fits the [Free plan](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
@@ -143,8 +144,8 @@ Use the website feed when adding feedback to stevenson.space.
 
 | Product | All posts | Report a problem | Suggest a change |
 | --- | --- | --- | --- |
-| iOS app | [All feedback](https://shs-space-ios.userjot.com/feedback) | [Bugs](https://shs-space-ios.userjot.com/feedback/bugs) | [Feature Requests](https://shs-space-ios.userjot.com/feedback/feature-requests) |
-| Website | [All feedback](https://shs-space.userjot.com/feedback) | [Bugs](https://shs-space.userjot.com/feedback/bugs) | [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) |
+| iOS app | [All feedback](https://shs-space-ios.userjot.com/feedback) | [Bugs & Issues](https://shs-space-ios.userjot.com/feedback/bugs-issues) | [Feature Requests](https://shs-space-ios.userjot.com/feedback/feature-requests) |
+| Website | [All feedback](https://shs-space.userjot.com/feedback) | [Bugs & Issues](https://shs-space.userjot.com/feedback/bugs-issues) | [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) |
 
 ## Data sources and the yearly update runbook
 
