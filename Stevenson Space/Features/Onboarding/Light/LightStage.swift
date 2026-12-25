@@ -66,6 +66,31 @@ nonisolated enum LightForm: Hashable, Sendable {
     }
 }
 
+/// Where on a phone the controls are, as rims of light.
+nonisolated enum ControlsPlace {
+    case controlCenter, lockScreen
+    /// One of them on the Action button, and in the Dynamic Island once it is held.
+    case actionButton, actionButtonHeld
+
+    /// Student ID, Schedule and Lunch Menu: the centre, then half the width and
+    /// half the height. One with no size isn't there.
+    var rims: [SIMD4<Float>] {
+        switch self {
+        case .controlCenter:
+            [SIMD4(-0.124, 0, 0.111, 0.049), SIMD4(0.062, 0, 0.049, 0.049), SIMD4(0.186, 0, 0.049, 0.049)]
+        case .lockScreen:
+            [SIMD4(-0.195, -0.265, 0.062, 0.062), SIMD4(0.195, -0.265, 0.062, 0.062), SIMD4(0.195, -0.265, 0, 0)]
+        case .actionButton:
+            [SIMD4(0, 0.312, 0.062, 0.019), SIMD4(-0.327, 0.140, 0.010, 0.042), SIMD4(-0.327, 0.140, 0, 0)]
+        case .actionButtonHeld:
+            [SIMD4(0, 0.300, 0.110, 0.042), SIMD4(-0.317, 0.140, 0.010, 0.042), SIMD4(-0.317, 0.140, 0, 0)]
+        }
+    }
+
+    /// Which end of the phone shows: 0 for its head, 1 for its foot.
+    var slide: Double { self == .lockScreen ? 1 : 0 }
+}
+
 /// One bell schedule as the day's curtains of light.
 struct LightDay: Equatable {
     /// Each period's start and end, in stage units, and how tall it stands.
@@ -91,6 +116,7 @@ struct LightUniforms {
     var voice = SIMD4<Float>()
     var touch = SIMD4<Float>()
     var fade = SIMD4<Float>()
+    var controls = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     var bars = SIMD4<UInt32>()
 }
 
@@ -224,6 +250,10 @@ final class LightStage {
     private var litHalf: Float = 0
     private var loudness = Sprung(0, duration: 0.3)
     private var answer = Sprung(0, duration: 0.6)
+    private var slide = Sprung(0, duration: 0.65)
+    private var rims = ControlsPlace.controlCenter.rims.map { rim in
+        (0..<4).map { Sprung(Double(rim[$0]), duration: 0.65) }
+    }
     private var touchPoint = CGPoint.zero
     private var push = Sprung(0, duration: 0.45)
     private var tilt = SIMD2<Double>()
@@ -249,6 +279,7 @@ final class LightStage {
     func show(_ form: LightForm, over duration: Double = 1.15) {
         // The beam starts its first pass from the top.
         if form == .code, requested != .code { scanPhase = .pi }
+        if form == .controls, self.form.from != form, self.form.to != form { move(to: .controlCenter, atOnce: true) }
         requested = form
         guard let glyph = form.glyph, let sampleGlyph else {
             self.form.show(form, over: isStill ? 0.5 : duration)
@@ -267,6 +298,7 @@ final class LightStage {
     func drag(to form: LightForm, progress: Double) {
         if self.form.progress >= 1, self.form.to != form {
             if form == .code { scanPhase = .pi }
+            if form == .controls { move(to: .controlCenter, atOnce: true) }
             requested = form
             self.form.show(form, over: 0.9)
         }
@@ -329,6 +361,28 @@ final class LightStage {
     func speak(_ loudness: Double, answering: Bool) {
         self.loudness.target = loudness
         answer.target = answering ? 1 : 0
+    }
+
+    /// Takes the controls to another place on the phone. Each time the light
+    /// comes to them, they are back in Control Center.
+    func move(to place: ControlsPlace, atOnce: Bool = false) {
+        slide.target = place.slide
+        for (index, rim) in place.rims.enumerated() {
+            for axis in 0..<4 { rims[index][axis].target = Double(rim[axis]) }
+        }
+        guard isStill || atOnce else { return }
+        slide.snap(to: slide.target)
+        for index in rims.indices {
+            for axis in 0..<4 { rims[index][axis].snap(to: rims[index][axis].target) }
+        }
+    }
+
+    /// Where the controls are on their way to that place, for what is laid over
+    /// them: a second spring of the scene's own would fall behind the light's.
+    var controls: (rims: [SIMD4<Float>], slide: Double) {
+        (rims.map { rim in
+            SIMD4(Float(rim[0].value), Float(rim[1].value), Float(max(rim[2].value, 0)), Float(max(rim[3].value, 0)))
+        }, slide.value)
     }
 
     /// Sets the bell swinging.
@@ -404,12 +458,15 @@ final class LightStage {
         }
         for path in Self.springs { self[keyPath: path].advance(by: delta) }
         for index in lunch.indices { lunch[index].advance(by: delta) }
+        for index in rims.indices {
+            for axis in 0..<4 { rims[index][axis].advance(by: delta) }
+        }
         if let newTilt { tilt += (newTilt - tilt) * min(delta * 6, 1) }
     }
 
     private static let springs: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
         \.centerX, \.centerY, \.unit, \.darkBelow, \.light, \.stars, \.darkness, \.ringTintMix,
-        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.loudness, \.answer, \.push,
+        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.loudness, \.answer, \.slide, \.push,
     ]
 
     var fromGlyph: LightForm.Glyph? { form.from.glyph }
@@ -437,7 +494,7 @@ final class LightStage {
         var uniforms = LightUniforms()
         uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
         uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
-        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, 0)
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, Float(slide.value))
         uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
         uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
                               Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))
@@ -457,6 +514,8 @@ final class LightStage {
         let dark = darkBelow.value * scale
         uniforms.fade = SIMD4(Float(dark - 0.10 * unitPixels), Float(dark + 0.16 * unitPixels),
                               Float(min(max(darkness.value, 0), 1)), Float(revealRadius(size: size, scale: scale)))
+        let rims = controls.rims
+        uniforms.controls = (rims[0], rims[1], rims[2])
         uniforms.bars = Self.bars
         return uniforms
     }

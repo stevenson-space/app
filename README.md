@@ -90,8 +90,9 @@ Home, or on the ID tab if the student asked to add theirs.
    optional, and any class can wait.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
-7. **Controls** — the three controls as buttons. Pressing one bursts them into
-   what it opens, which the scene first does by itself.
+7. **Controls** — where the three controls can go, on a phone of light again: they
+   land in Control Center, travel to the Lock Screen's corners, then one goes to
+   the Action button.
 8. **Siri** — a voice of light asks two App Shortcut phrases and gives the app's
    own answers.
 9. **Alerts** — a bell swings and rings as an alert drops in, and the choice to

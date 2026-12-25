@@ -1,54 +1,23 @@
-import ScheduleKit
 import SwiftUI
 
-/// The three controls, as buttons of light. Pressing one bursts all of them
-/// into what it opens, and they gather again. Until one is touched, the scene
-/// presses each of them once itself.
+/// Where the controls can be: they land in Control Center on a phone drawn in
+/// light, travel to the Lock Screen's corners as it slides up, then one goes to
+/// the Action button.
 struct ControlsScene: View {
-    /// In the order they stand. The names and symbols are those of the controls
-    /// in ScheduleWidgets.
-    private enum Control: CaseIterable {
-        case studentID, schedule, lunch
+    private enum Screen: String, CaseIterable {
+        case controlCenter = "Control Center", lockScreen = "Lock Screen", actionButton = "Action Button"
+    }
 
-        var title: String {
-            switch self {
-            case .studentID: "Student ID"
-            case .schedule: "Schedule"
-            case .lunch: "Lunch Menu"
-            }
-        }
+    /// In the order of `ControlsPlace.rims`. The symbols are those of the
+    /// controls in ScheduleWidgets.
+    private enum Control: Int, CaseIterable {
+        case studentID, schedule, lunch
 
         var symbol: String {
             switch self {
             case .studentID: "person.text.rectangle"
             case .schedule: "calendar.badge.clock"
             case .lunch: "fork.knife"
-            }
-        }
-
-        var form: LightForm {
-            switch self {
-            case .studentID: .code
-            case .schedule: .ring
-            case .lunch: .emoji(ScheduleStyle.emoji(for: .lunch, name: nil))
-            }
-        }
-
-        /// For VoiceOver, which can't see the light.
-        var opens: String {
-            switch self {
-            case .studentID: "Opens your ID barcode, ready to scan"
-            case .schedule: "Opens today’s schedule"
-            case .lunch: "Opens today’s lunch menu"
-            }
-        }
-
-        /// Matches `controls` in OnboardingLight.metal.
-        var x: CGFloat {
-            switch self {
-            case .studentID: -0.285
-            case .schedule: 0
-            case .lunch: 0.285
             }
         }
     }
@@ -58,141 +27,246 @@ struct ControlsScene: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
-    @State private var pressed: Control?
-    /// The one whose screen the light has become.
-    @State private var opened: Control?
-    @State private var run: Task<Void, Never>?
+    @State private var screen = Screen.controlCenter
+    /// How many of the controls have landed.
+    @State private var landed = 0
+    /// Whether the Action button is being held.
+    @State private var isHeld = false
+    @State private var isTouched = false
+
+    private var place: ControlsPlace {
+        switch screen {
+        case .controlCenter: .controlCenter
+        case .lockScreen: .lockScreen
+        case .actionButton: isHeld ? .actionButtonHeld : .actionButton
+        }
+    }
 
     var body: some View {
-        // As tall as the ring that one of them opens.
-        OnboardingPage(height: RingScene.height) { metrics in
-            ZStack {
-                ForEach(Control.allCases, id: \.self) { button($0, metrics: metrics) }
-                    .opacity(opened == nil ? 1 : 0)
-                    // Back once the light has gathered into the buttons again.
-                    .animation(opened == nil ? .easeOut(duration: 0.3).delay(0.4) : .easeOut(duration: 0.2), value: opened)
-                    .allowsHitTesting(opened == nil)
-                    .arrives(after: 0.6)
-                if let opened {
-                    screen(opened, metrics: metrics)
-                        .transition(.opacity)
-                        .accessibilityHidden(true)
+        OnboardingPage(height: 0.86) { metrics in
+            // Worked out here, not again for every frame.
+            let time = SampleClass(in: model)?.time
+            TimelineView(.animation) { _ in
+                let light = flow.stage.controls
+                ZStack {
+                    phone(slide: light.slide, time: time, metrics: metrics)
+                    ForEach(Control.allCases, id: \.self) { control in
+                        self.control(control, rim: light.rims[control.rawValue], metrics: metrics)
+                    }
                 }
             }
             .foregroundStyle(.white)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Example \(screen.rawValue)")
+            .accessibilityValue(description)
         } words: {
-            OnboardingWords(headline: "One press,\nand it’s open.",
-                            detail: "Add controls to Control Center,\nyour Lock Screen or the Action button.")
+            VStack(spacing: 18) {
+                PhoneScreenPicker(selection: screen) { option in
+                    isTouched = true
+                    guard screen != option else { return }
+                    flow.feel.tick()
+                    show(option)
+                }
+                .arrives(after: 0.65)
+                OnboardingWords(headline: "One press,\nand it’s open.",
+                                detail: screen == .actionButton
+                                    ? "If your iPhone has an Action button,\nit can open one of them."
+                                    : "Controls for your student ID,\nschedule and lunch menu.")
+            }
         } actions: {
             Button("Continue") { flow.go(to: .siri) }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }
-        .onAppear {
-            guard !reduceMotion, !voiceOver else { return }
-            run = Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                for control in Control.allCases {
-                    await press(control)
-                    try? await Task.sleep(for: .seconds(1.1))
-                }
-            }
-        }
-        .onChange(of: flow.drag != 0) {
-            // A page being turned, or let go, takes the light back to the buttons.
-            if flow.drag != 0 { opened = nil }
-        }
-        .onDisappear { run?.cancel() }
+        .onChange(of: place, initial: true) { flow.stage.move(to: place) }
+        .task(id: screen) { await play() }
     }
 
-    private func button(_ control: Control, metrics: StageMetrics) -> some View {
+    private var description: String {
+        switch screen {
+        case .controlCenter: "Student ID, Schedule and Lunch Menu, among your other controls."
+        case .lockScreen: "Student ID and Schedule, in the bottom corners."
+        case .actionButton: "Hold it to show your student ID."
+        }
+    }
+
+    // MARK: - The controls
+
+    /// One control, which goes wherever its rim of light goes.
+    private func control(_ control: Control, rim: SIMD4<Float>, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
-        return Button {
-            // VoiceOver reads what it opens, and would lose its place if the
-            // button went away.
-            guard !voiceOver else { return flow.feel.press() }
-            run?.cancel()
-            run = Task { await press(control) }
-        } label: {
+        let isShown = switch screen {
+        case .controlCenter: true
+        case .lockScreen: control != .lunch
+        // The Schedule's light goes to the button itself, without its symbol.
+        case .actionButton: control == .studentID
+        }
+        return HStack(spacing: unit * 0.012) {
             Image(systemName: control.symbol)
-                .font(.system(size: unit * 0.072, weight: .medium))
-                .frame(width: unit * 0.224, height: unit * 0.224)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .scaleEffect(pressed == control ? 0.8 : 1)
-        .position(metrics.point(control.x, 0))
-        .overlay {
-            Text(control.title)
-                .font(.system(size: max(unit * 0.038, 11), weight: .medium))
-                .foregroundStyle(.white.opacity(0.85))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(width: unit * 0.27)
-                .position(metrics.point(control.x, -0.165))
-                .accessibilityHidden(true)
-        }
-        .accessibilityLabel("\(control.title) control")
-        .accessibilityValue(control.opens)
-        .accessibilityShowsLargeContentViewer { Label(control.title, systemImage: control.symbol) }
-    }
-
-    /// What the light alone doesn't say about the screen a control opens.
-    @ViewBuilder private func screen(_ control: Control, metrics: StageMetrics) -> some View {
-        let unit = metrics.unit
-        switch control {
-        case .studentID:
-            caption("Ready to scan", metrics: metrics)
-        case .schedule:
-            if let sample = SampleClass(in: model) {
-                VStack(spacing: unit * 0.012) {
-                    Text(TimeDisplay.countdown(sample.remaining))
-                        .font(.system(size: unit * 0.145, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                    Text("left in \(sample.block.displayName)")
-                        .font(.system(size: unit * 0.042))
-                        .foregroundStyle(Color(red: 0.87, green: 0.76, blue: 0.58))
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .frame(width: unit * 0.46)
-                .position(metrics.point(0, 0))
+                .font(.system(size: unit * 0.044, weight: .medium))
+                .scaleEffect(CGFloat(rim.w) / 0.049)
+            // As on the wider size of a control, the only one with room for it.
+            if screen == .controlCenter, control == .studentID {
+                Text("Student\nID")
+                    .font(.system(size: unit * 0.030, weight: .semibold))
+                    .fixedSize()
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
             }
-        case .lunch:
-            caption("What’s for lunch", metrics: metrics)
+        }
+        .modifier(Landing(hasLanded: landed > control.rawValue, height: unit * 0.2))
+        .opacity(isShown ? 1 : 0)
+        .position(metrics.point(CGFloat(rim.x), CGFloat(rim.y)))
+    }
+
+    // MARK: - The phone
+
+    /// What is on the phone around them. The Lock Screen's corners are at its
+    /// foot, so the rest moves out of the way as the light slides up to it.
+    private func phone(slide: Double, time: Date?, metrics: StageMetrics) -> some View {
+        let distance = 0.45 * metrics.unit
+        return ZStack {
+            ZStack {
+                shown(controlCenter(metrics), on: .controlCenter)
+                shown(actionButton(metrics), on: .actionButton)
+            }
+            .offset(y: -slide * distance)
+            shown(lockScreen(time: time, metrics: metrics), on: .lockScreen)
+                .offset(y: (1 - slide) * distance)
+        }
+        .arrives(after: 0.6)
+    }
+
+    /// Gone before the controls pass over it, and back once they have.
+    private func shown(_ content: some View, on screen: Screen) -> some View {
+        let isShown = self.screen == screen
+        let fade = isShown ? Animation.easeOut(duration: 0.3).delay(0.25) : .easeOut(duration: 0.15)
+        return content
+            .opacity(isShown ? 1 : 0)
+            .animation(reduceMotion ? nil : fade, value: isShown)
+    }
+
+    private func controlCenter(_ metrics: StageMetrics) -> some View {
+        let unit = metrics.unit
+        return ZStack {
+            ForEach([-0.124, 0.124], id: \.self) { x in
+                RoundedRectangle(cornerRadius: unit * 0.058, style: .continuous)
+                    .fill(.white.opacity(0.10))
+                    .frame(width: unit * 0.230, height: unit * 0.230)
+                    .position(metrics.point(x, 0.186))
+            }
+            ForEach(Array(["airplane", "wifi", "antenna.radiowaves.left.and.right", "personalhotspot"].enumerated()), id: \.element) { index, symbol in
+                other(symbol, metrics: metrics)
+                    .position(metrics.point(index.isMultiple(of: 2) ? -0.176 : -0.072, index < 2 ? 0.238 : 0.134))
+            }
+            HStack(spacing: unit * 0.026) {
+                ForEach(["backward.fill", "play.fill", "forward.fill"], id: \.self) { Image(systemName: $0) }
+            }
+            .font(.system(size: unit * 0.030))
+            .foregroundStyle(.white.opacity(0.45))
+            .position(metrics.point(0.124, 0.150))
+            ForEach(Array(["flashlight.off.fill", "timer", "sun.max.fill", "speaker.wave.2.fill"].enumerated()), id: \.element) { index, symbol in
+                other(symbol, metrics: metrics)
+                    .opacity(0.6)
+                    .position(metrics.point(-0.186 + 0.124 * CGFloat(index), -0.124))
+            }
         }
     }
 
-    private func caption(_ text: String, metrics: StageMetrics) -> some View {
-        Text(text)
-            .font(.title3.weight(.medium))
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .frame(maxWidth: metrics.unit * 0.9)
-            .position(metrics.point(0, -0.315))
+    /// One of the phone's own controls.
+    private func other(_ symbol: String, metrics: StageMetrics) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: metrics.unit * 0.034))
+            .foregroundStyle(.white.opacity(0.45))
+            .frame(width: metrics.unit * 0.090, height: metrics.unit * 0.090)
+            .background(.white.opacity(0.10), in: .circle)
     }
 
-    // MARK: - Pressing one
-
-    private func press(_ control: Control) async {
-        guard await flow.canPlay(.controls) else { return }
-        withAnimation(.snappy(duration: 0.14)) { pressed = control }
-        flow.feel.press()
-        flow.stage.pulse(from: Float(control.x), 0)
-        try? await Task.sleep(for: .seconds(0.2))
-        withAnimation(.snappy(duration: 0.2)) { pressed = nil }
-        guard await flow.canPlay(.controls) else { return }
-        withAnimation(.easeOut(duration: 0.3)) { opened = control }
-        if control == .schedule, let sample = SampleClass(in: model) {
-            flow.stage.setRing(from: .now - sample.time.timeIntervalSince(sample.block.start), to: .now + sample.remaining)
+    private func lockScreen(time: Date?, metrics: StageMetrics) -> some View {
+        let unit = metrics.unit
+        return ZStack {
+            if let time {
+                PhoneClock(time: time, metrics: metrics)
+            }
+            Capsule()
+                .fill(.white.opacity(0.5))
+                .frame(width: unit * 0.20, height: unit * 0.008)
+                .position(metrics.point(0, -0.338))
         }
-        flow.stage.show(control.form, over: 0.75)
-        try? await Task.sleep(for: .seconds(0.7))
-        guard await flow.canPlay(.controls) else { return }
-        flow.feel.snap()
-        try? await Task.sleep(for: .seconds(1.9))
-        guard await flow.canPlay(.controls) else { return }
-        flow.stage.show(.controls, over: 0.75)
-        withAnimation(.easeOut(duration: 0.2)) { opened = nil }
+    }
+
+    private func actionButton(_ metrics: StageMetrics) -> some View {
+        let unit = metrics.unit
+        return ZStack {
+            PhoneApps(metrics: metrics)
+            // The volume buttons, under it.
+            ForEach([0.030, -0.075], id: \.self) { y in
+                Capsule()
+                    .fill(.white.opacity(0.22))
+                    .frame(width: unit * 0.014, height: unit * 0.078)
+                    .position(metrics.point(-0.327, y))
+            }
+            // What the system says beside it, from the control's action hint.
+            Text("Hold to\nShow Student ID")
+                .font(.system(size: unit * 0.034, weight: .semibold))
+                .frame(width: unit * 0.4, alignment: .leading)
+                .position(metrics.point(-0.055, 0.140))
+        }
+    }
+
+    // MARK: - Showing where they go
+
+    private func show(_ next: Screen) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+            screen = next
+            isHeld = false
+            landed = Control.allCases.count
+        }
+    }
+
+    /// Plays the screen, then goes on to the next one by itself, unless a finger
+    /// has taken over.
+    private func play() async {
+        guard !reduceMotion, !voiceOver else {
+            landed = Control.allCases.count
+            return isHeld = screen == .actionButton
+        }
+        switch screen {
+        case .controlCenter:
+            for index in landed..<Control.allCases.count {
+                // The first waits for the phone to form.
+                guard await pause(index == 0 ? 1.15 : 0.3) else { return }
+                withAnimation(.spring(duration: 0.5, bounce: 0.3)) { landed = index + 1 }
+                guard await pause(0.14) else { return }
+                pulse(from: index)
+                flow.feel.arrive(note: index)
+            }
+        case .lockScreen:
+            for index in 0..<2 {
+                guard await pause(index == 0 ? 0.5 : 0.3) else { return }
+                pulse(from: index)
+                flow.feel.arrive(note: 3 + index)
+            }
+        case .actionButton:
+            guard await pause(1.3) else { return }
+            flow.feel.press()
+            pulse(from: 1)
+            isHeld = true
+            guard await pause(0.4) else { return }
+            flow.feel.arrive(note: 5)
+        }
+        guard !isTouched, let index = Screen.allCases.firstIndex(of: screen), index + 1 < Screen.allCases.count,
+              await pause(2.4), !isTouched else { return }
+        show(Screen.allCases[index + 1])
+    }
+
+    /// Whether to go on after waiting.
+    private func pause(_ seconds: Double) async -> Bool {
+        try? await Task.sleep(for: .seconds(seconds))
+        return await flow.canPlay(.controls)
+    }
+
+    private func pulse(from index: Int) {
+        let rim = place.rims[index]
+        flow.stage.pulse(from: rim.x, rim.y)
     }
 }

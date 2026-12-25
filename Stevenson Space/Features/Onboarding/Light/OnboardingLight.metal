@@ -13,7 +13,7 @@ using namespace metal;
 struct Uniforms {
     float4 view;       // width, height (px), time, sprite scale
     float4 stage;      // centre x, centre y (px, y down), unit (px), brightness
-    float4 camera;     // yaw, pitch, still (reduce motion), _
+    float4 camera;     // yaw, pitch, still (reduce motion), how far a phone has slid from its head to its foot
     float4 morph;      // from, to, mix, stars
     float4 ring;       // progress, seconds since the strike, tint mix, overall light
     float4 ringTint;   // rgb
@@ -27,6 +27,7 @@ struct Uniforms {
     float4 voice;      // how loud it is, 0 asking to 1 answering, seconds since the bell swung (< 0 none), _
     float4 touch;      // x, y (px, y down), strength, radius (px)
     float4 fade;       // full light above (px), dark below (px), amount, reveal radius (px, < 0 none)
+    float4 controls[3]; // centre x, y, half the width, half the height
     uint4 bars;        // 95 barcode modules
 };
 
@@ -443,12 +444,14 @@ static float crossing(float2 at, constant Uniforms &u) {
     return exp(-since * 2.2) * exp(-d * d);
 }
 
-/// Light that runs round the edge of a phone, and jumps where a pulse crosses it.
-static Mote phone(Seed m, constant Uniforms &u) {
+/// Light that runs round the edge of a phone, and jumps where a pulse crosses
+/// it. The phone is taller than the stage: `slide` moves it from its head (0) to
+/// its foot (1), and the other end fades out.
+static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
     float t = u.view.z;
     float2 normal;
     float3 q = float3(outline(m.a, float2(.300, .60), .095, normal), 0.);
-    q.y -= .215;
+    q.y += mix(-.215, .235, slide);
     float run = exp(-fract(m.a - t * .11) * 6.) + exp(-fract(m.a - t * .11 + .5) * 6.);
     float hot;
     Mote o;
@@ -475,53 +478,57 @@ static Mote phone(Seed m, constant Uniforms &u) {
         o.light = .8 * (1. - life) * ramp(0., .1, life);
     }
     float ripple = crossing(q.xy, u);
-    hot += .7 * ripple;
-    o.light *= (1. + 2. * ripple) * ramp(-.44, -.10, o.p.y);
+    hot = clamp(hot + .7 * ripple, 0., 1.);
+    o.light *= (1. + 2. * ripple) * mix(ramp(-.44, -.10, o.p.y), ramp(.44, .10, o.p.y), slide);
     o.p.xy += normal * .022 * ripple;
-    o.c = ice(clamp(hot, 0., 1.));
+    o.c = isGreen ? leaf(hot) : ice(hot);
     return o;
 }
 
-/// Three round controls: a woven rim each, with light adrift inside it.
+/// The three controls on a phone: a woven rim each, with light adrift inside it.
 static Mote controls(Seed m, constant Uniforms &u) {
-    const float R = .112;
-    float t = u.view.z, which = float(m.id % 3u), a = m.a * TAU;
-    float2 centre = float2((which - 1.) * .285, 0.);
-    float run = exp(-fract(m.a - t * .16 + which * .33) * 5.);
-    float r, z, hot;
+    if (m.d < .55) {
+        m.d /= .55;
+        return phone(m, u, u.camera.w, true);
+    }
+    m.d = (m.d - .55) / .45;
+    float t = u.view.z, which = float(m.id % 3u);
+    float4 rim = u.controls[m.id % 3u];
+    float r = min(rim.z, rim.w), hot;
+    float2 normal, size = max(rim.zw, .001);
+    float3 q;
     Mote o;
     if (m.d < .60) {
+        q = float3(outline(m.a, size, max(r, .001), normal), 0.);
         float strand = floor(m.b * 4.);
-        float twist = strand * TAU / 4. + 9. * a + t * .9;
-        float n = noise(float3(cos(a) * 1.6 + which * 5., sin(a) * 1.6, t * .3 + strand * 2.));
-        float rho = .002 + .009 * n;
-        r = R + rho * cos(twist) + (m.c - .5) * .002;
-        z = rho * sin(twist) * 1.8;
-        hot = .34 + .25 * n + .42 * run;
+        float twist = strand * TAU / 4. + m.a * TAU * 8. + t * .9;
+        float n = noise(float3(q.xy * 20. + which * 5., t * .3 + strand * 2.));
+        float rho = (.0015 + .006 * n) * min(r / .05, 1.);
+        float run = exp(-fract(m.a - t * .16 + which * .33) * 5.);
+        q += float3(normal * (rho * cos(twist) + (m.c - .5) * .0015), rho * sin(twist) * 1.8);
+        hot = .40 + .25 * n + .42 * run;
         o.size = 1.3;
-        o.light = .55 + .8 * run;
+        o.light = .65 + .8 * run;
     } else if (m.d < .90) {
-        r = R * .93 * sqrt(m.c);
-        a += t * (.35 - .25 * m.c) + which;
-        float n = noise(float3(r * sin(a) * 22., r * cos(a) * 22., t * .4 + which * 4.));
-        z = (m.b - .5) * .05;
+        float in = sqrt(m.c);
+        q = float3(outline(fract(m.a + t * (.055 - .04 * m.c)), size, max(r, .001), normal) * .93 * in, (m.b - .5) * .03);
+        float n = noise(float3(q.xy * 34. + which * 4., t * .4));
         hot = .08 + .34 * n;
         o.size = 1.25;
-        o.light = .10 + .34 * n * n;
+        o.light = .08 + .30 * n * n;
     } else {
         float life = fract(t / (2.2 + 2. * m.b) + m.c);
-        r = R + .01 + .13 * life * (.4 + m.b);
-        a += life * .6;
-        z = (m.b - .5) * .25 * life;
+        q = float3(outline(m.a, size, max(r, .001), normal), (m.b - .5) * .2 * life);
+        q.xy += normal * (.008 + .09 * life * (.4 + m.b));
         hot = .8;
-        o.size = 1.7;
-        o.light = .8 * (1. - life) * ramp(0., .1, life);
+        o.size = 1.6;
+        o.light = .7 * (1. - life) * ramp(0., .1, life);
     }
-    float2 way = float2(sin(a), cos(a));
-    o.p = float3(centre + way * r, z);
+    o.p = float3(rim.xy, 0.) + q;
     float ripple = crossing(o.p.xy, u);
-    o.p.xy += way * .030 * ripple;
-    o.light *= 1. + 2.2 * ripple;
+    o.p.xy += normal * .020 * ripple;
+    // One with no size isn't there, and it goes before it is a bright dot.
+    o.light *= (1. + 2.2 * ripple) * ramp(.012, .038, max(rim.z, rim.w));
     o.c = leaf(clamp(hot + .6 * ripple, 0., 1.));
     return o;
 }
@@ -651,7 +658,7 @@ static Mote formation(int form, Seed m, constant Uniforms &u, constant float4 *s
         case formLunch: return worlds(m, u);
         case formWorld: return world(m, u);
         case formEmoji: return glyph(m, u, points, false);
-        case formPhone: return phone(m, u);
+        case formPhone: return phone(m, u, 0., false);
         case formControls: return controls(m, u);
         case formVoice: return voice(m, u);
         case formBell: return bell(m, u, points);
@@ -762,6 +769,15 @@ static float3 pulseColor(int form, constant Uniforms &u) {
     }
 }
 
+/// Slow curtains of light behind a phone's glass.
+static float3 wallpaper(float2 q, float slide, float3 one, float3 other, float t) {
+    float2 b = abs(q - float2(0., mix(-.215, .235, slide))) - float2(.205, .505);
+    float inside = ramp(.0, -.05, length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .095);
+    float folds = clouds(float2(q.x * 3.4 + .5 * sin(q.y * 4. + t * .16), q.y * .9 - t * .05));
+    float3 hue = mix(one, other, clouds(q * 2.1 + float2(t * .05, 4.)));
+    return hue * inside * pow(folds, 2.4) * 1.05 * mix(ramp(-.40, .10, q.y), ramp(.40, -.10, q.y), slide);
+}
+
 /// Thin cores, shockwaves, beams and haze for one formation.
 static float3 glow(int form, float2 q, constant Uniforms &u) {
     float t = u.view.z, r = length(q);
@@ -817,19 +833,18 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
             return float3(.10, .42, .40) * .11 * exp(-r * 4.4) * haze;
         case formPhone: {
             float3 c = float3(.05, .16, .55) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
-            // Its wallpaper: slow curtains of light behind the glass.
-            float2 b = abs(q - float2(0., -.215)) - float2(.205, .505);
-            float inside = ramp(.0, -.05, length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .095);
-            float folds = clouds(float2(q.x * 3.4 + .5 * sin(q.y * 4. + t * .16), q.y * .9 - t * .05));
-            float3 hue = mix(float3(.06, .22, .85), float3(.42, .14, .80), clouds(q * 2.1 + float2(t * .05, 4.)));
-            return c + hue * inside * pow(folds, 2.4) * 1.05 * ramp(-.40, .10, q.y);
+            return c + wallpaper(q, 0., float3(.06, .22, .85), float3(.42, .14, .80), t);
         }
         case formControls: {
-            float3 c = float3(.03, .34, .17) * .10 * exp(-length(q * float2(.8, 1.4)) * 4.) * haze;
-            for (int i = -1; i <= 1; i++) {
-                float d = length(q - float2(float(i) * .285, 0.));
-                c += float3(.45, 1., .68) * .45 * gauss(d - .112, .0015);
-                c += float3(.04, .40, .20) * .16 * ramp(.112, .02, d);
+            float3 c = float3(.03, .34, .17) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
+            c += wallpaper(q, u.camera.w, float3(.02, .34, .20), float3(.03, .22, .36), t);
+            for (int i = 0; i < 3; i++) {
+                float4 rim = u.controls[i];
+                float r = min(rim.z, rim.w);
+                float2 b = abs(q - rim.xy) - rim.zw + r;
+                float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - r;
+                c += (float3(.45, 1., .68) * .45 * gauss(d, .0015) + float3(.04, .40, .20) * .30 * ramp(0., -.04, d))
+                   * ramp(.012, .038, max(rim.z, rim.w));
             }
             return c;
         }

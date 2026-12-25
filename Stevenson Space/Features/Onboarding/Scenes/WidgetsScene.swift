@@ -36,8 +36,13 @@ struct WidgetsScene: View {
             }
         } words: {
             VStack(spacing: 18) {
-                screens
-                    .arrives(after: 0.65)
+                PhoneScreenPicker(selection: screen) { option in
+                    isTouched = true
+                    guard screen != option else { return }
+                    flow.feel.tick()
+                    show(option)
+                }
+                .arrives(after: 0.65)
                 OnboardingWords(headline: "Your day,\nat a glance.",
                                 detail: "Widgets for your Home and Lock Screens.\nNo need to open the app.")
             }
@@ -49,29 +54,7 @@ struct WidgetsScene: View {
         .task(id: screen) { await drop() }
     }
 
-    // MARK: - Which screen
-
-    private var screens: some View {
-        HStack(spacing: 6) {
-            ForEach(Screen.allCases, id: \.self) { option in
-                Button {
-                    isTouched = true
-                    guard screen != option else { return }
-                    flow.feel.tick()
-                    show(option)
-                } label: {
-                    Text(option.rawValue)
-                        .font(.footnote.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(OnboardingChoiceStyle(isSelected: screen == option))
-                .accessibilityAddTraits(screen == option ? .isSelected : [])
-            }
-        }
-        .padding(.horizontal, 12)
-    }
+    // MARK: - Showing where they go
 
     private func show(_ next: Screen) {
         landed = 0
@@ -105,13 +88,7 @@ struct WidgetsScene: View {
     private func homeScreen(_ sample: SampleClass, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
         return ZStack {
-            // The student's other apps.
-            ForEach(0..<8) { index in
-                RoundedRectangle(cornerRadius: unit * 0.024, style: .continuous)
-                    .fill(.white.opacity(index < 4 ? 0.13 : 0.07))
-                    .frame(width: unit * 0.098, height: unit * 0.098)
-                    .position(metrics.point(-0.2085 + 0.139 * CGFloat(index % 4), index < 4 ? -0.005 : -0.150))
-            }
+            PhoneApps(metrics: metrics)
             countdownWidget(sample, unit: unit)
                 .modifier(Landing(hasLanded: landed > 0, height: unit * 0.2))
                 .position(metrics.point(-0.135, 0.20))
@@ -173,15 +150,7 @@ struct WidgetsScene: View {
     private func lockScreen(_ sample: SampleClass, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
         return ZStack {
-            VStack(spacing: -unit * 0.01) {
-                Text(TimeDisplay.shortDayLabel(model.nextSchoolDay?.day ?? model.today))
-                    .font(.system(size: unit * 0.042, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.87, green: 0.92, blue: 1))
-                Text(TimeDisplay.time(sample.time, model.config.timeFormat, includesMeridiem: false))
-                    .font(.system(size: unit * 0.19, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-            }
-            .position(metrics.point(0, 0.205))
+            PhoneClock(time: sample.time, metrics: metrics)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text("Period ends in")
@@ -248,21 +217,5 @@ private struct WidgetCard: ViewModifier {
                 RoundedRectangle(cornerRadius: unit * 0.052, style: .continuous)
                     .strokeBorder(.white.opacity(0.13), lineWidth: 1)
             }
-    }
-}
-
-/// Drops something in from above the page, close to the eye, onto its place.
-private struct Landing: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    let hasLanded: Bool
-    let height: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(hasLanded || reduceMotion ? 1 : 1.5)
-            .offset(y: hasLanded || reduceMotion ? 0 : -height)
-            .blur(radius: hasLanded || reduceMotion ? 0 : 6)
-            .opacity(hasLanded ? 1 : 0)
     }
 }
