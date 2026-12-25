@@ -25,6 +25,8 @@ struct ClassesScene: View {
     @State private var isLit = false
     /// When a subject was last tapped for a class that had none.
     @State private var pickedAt: Date?
+    /// Whether the class has been up long enough for a tap to be meant for it.
+    @State private var isReady = false
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var isPeriodFocused: Bool
 
@@ -48,6 +50,7 @@ struct ClassesScene: View {
                     editor(current)
                     if focus != .room {
                         suggestions(current, slots: slots)
+                            .allowsHitTesting(isReady)
                     }
                     if focus == nil {
                         dots(slots, current: current)
@@ -62,8 +65,10 @@ struct ClassesScene: View {
                     Button(isLit ? (next == nil ? "Continue" : "Next class") : "I’m not sure yet") {
                         advance(to: next)
                     }
-                    .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
+                    .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit, fillsFrom: next == nil ? nil : pickedAt,
+                                                              fillTime: Self.pause))
                     .contentTransition(.opacity)
+                    .allowsHitTesting(isReady)
                     if next != nil {
                         Button("Do the rest later") { advance(to: nil) }
                             .buttonStyle(OnboardingQuietButtonStyle())
@@ -91,18 +96,25 @@ struct ClassesScene: View {
         }
         .onDisappear(perform: save)
         .task(id: pickedAt) {
-            // Long enough to see what the light makes of it, and to stop for a
-            // room. Not for VoiceOver or Switch Control, which would lose their place.
-            guard pickedAt != nil, !voiceOver, !switchControl else { return }
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, !flow.isLeaving, let current, let next = next(after: current, in: slots) else { return }
+            guard pickedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(Self.pause))
+            // This scene is still here for a moment after another has taken over.
+            guard !Task.isCancelled, !flow.isLeaving, flow.scene == .classes,
+                  let current, let next = next(after: current, in: slots) else { return }
             advance(to: next)
+        }
+        .task(id: period) {
+            // A tap that lands as the class changes was meant for the one before.
+            isReady = false
+            try? await Task.sleep(for: .seconds(0.45))
+            if !Task.isCancelled { isReady = true }
         }
         .task(id: name) {
             // Light up as soon as what is being typed names a subject.
             guard focus == .name, !name.isEmpty else { return }
             try? await Task.sleep(for: .seconds(0.45))
-            guard !Task.isCancelled, !flow.isLeaving, ScheduleStyle.subjectEmoji(name) != ScheduleStyle.subjectEmoji(nil) else { return }
+            guard !Task.isCancelled, !flow.isLeaving, flow.scene == .classes,
+                  ScheduleStyle.subjectEmoji(name) != ScheduleStyle.subjectEmoji(nil) else { return }
             light(slots)
         }
     }
@@ -131,7 +143,7 @@ struct ClassesScene: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($isPeriodFocused)
                 if !isFree {
-                    TextField("", text: $room, prompt: Text("Room").foregroundStyle(.white.opacity(0.68)))
+                    TextField("", text: $room, prompt: Text("Add room").foregroundStyle(.white.opacity(0.68)))
                         .multilineTextAlignment(.center)
                         .submitLabel(.done)
                         .focused($focus, equals: .room)
@@ -171,6 +183,9 @@ struct ClassesScene: View {
                                 free(slot, slots: slots)
                             }
                         }
+                        if row == rows - 1, focus == nil {
+                            chip("Type it", emoji: "✏️", isSelected: false) { focus = .name }
+                        }
                         // The ones already used go, and the rest stay in their row.
                         let subjects = stride(from: row, to: matches.count, by: rows).map { matches[$0] }
                         ForEach(subjects.filter { !taken.contains($0) }, id: \.self) { subject in
@@ -189,6 +204,10 @@ struct ClassesScene: View {
             .padding(.horizontal, 20)
         }
         .scrollIndicators(.hidden)
+        // Looking for another subject, so the class isn't settled yet.
+        .onScrollPhaseChange { _, phase in
+            if phase == .interacting { pickedAt = nil }
+        }
         .frame(minHeight: rows == 2 ? 96 : 44)
         // Each class starts again from the first subject, and each search from
         // its best match.
@@ -257,14 +276,20 @@ struct ClassesScene: View {
 
     // MARK: - Moving and saving
 
+    /// How long a named class stays: enough to see what the light makes of it,
+    /// and to stop for a room.
+    private static let pause = 1.9
+
     /// The next class still without a name.
     private func next(after slot: ClassSlot, in slots: [ClassSlot]) -> ClassSlot? {
         slots.first { $0.period > slot.period && !$0.isLit(in: model.config) }
     }
 
     /// Goes on to the next class by itself, but only from one that was blank:
-    /// a student who came back to change something stays there.
+    /// a student who came back to change something stays there. VoiceOver and
+    /// Switch Control would lose their place, so with them it waits to be told.
     private func moveOnSoon() {
+        guard !voiceOver, !switchControl else { return }
         if !isLit || pickedAt != nil { pickedAt = .now }
     }
 
@@ -306,10 +331,11 @@ struct ClassesScene: View {
             return
         }
         moveOnSoon()
-        name = ""
-        room = ""
+        // The class it had is kept, for when it is one again.
         save()
         model.updateConfig { $0.freePeriods.insert(slot.period) }
+        name = ""
+        room = ""
         ignite(ScheduleStyle.emoji(for: .free, name: nil), slots: slots)
     }
 
