@@ -39,7 +39,7 @@ struct WidgetsScene: View {
                 screens
                     .arrives(after: 0.65)
                 OnboardingWords(headline: "Your day,\nat a glance.",
-                                detail: "Widgets for your Home and Lock Screens.\nTouch and hold either one to add them.")
+                                detail: "Widgets for your Home and Lock Screens.\nNo need to open the app.")
             }
         } actions: {
             Button("Continue") { flow.go(to: .controls) }
