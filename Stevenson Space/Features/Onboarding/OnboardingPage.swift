@@ -31,6 +31,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     /// These go back to false however a drag ends, even if the system cuts it off.
     @GestureState private var isTurning = false
     @GestureState private var isTouching = false
+    @State private var wordsHeight: CGFloat?
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
@@ -98,8 +99,11 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                     words
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                // No taller than the words, so the light gets the room left over.
+                .frame(maxHeight: isSideways ? nil : wordsHeight)
             } else {
                 words
             }
