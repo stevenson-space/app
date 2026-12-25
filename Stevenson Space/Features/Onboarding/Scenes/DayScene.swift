@@ -2,11 +2,11 @@ import ScheduleKit
 import SwiftUI
 
 /// A school day as curtains of light, one per period, from the real bell
-/// tables. It runs through the schedules by itself until it is touched; a
-/// finger across it reads off each period.
+/// tables. A finger across it reads off each period. Until it is touched it
+/// shows that by itself once, then runs through the schedules.
 struct DayScene: View {
     private static let families: [BellFamily] = [.standard, .lateArrival, .pmAssembly, .activityPeriod]
-    private static let height: CGFloat = 0.72
+    private static let height: CGFloat = 0.82
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
@@ -39,7 +39,7 @@ struct DayScene: View {
             .arrives(after: 0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name(of: family)) bell schedule")
-            .accessibilityValue(pickedBlock.map { "\(title(of: $0)), \(times(of: $0))" } ?? firstBell)
+            .accessibilityValue(pickedBlock.map { "\(title(of: $0)), \(times(of: $0))" } ?? summary)
             .accessibilityAdjustableAction { direction in
                 let next = picked.map { direction == .increment ? $0 + 1 : $0 - 1 } ?? 0
                 pick(min(max(next, 0), blocks.count - 1))
@@ -54,7 +54,7 @@ struct DayScene: View {
         } actions: {
             Button("Continue") { flow.go(to: .studentID) }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
-                .arrives(after: 0.95)
+                .arrives(after: 0.5)
         }
         .onChange(of: family, initial: true) {
             picked = nil
@@ -64,11 +64,14 @@ struct DayScene: View {
         .onDisappear { flow.stage.pick(segment: nil) }
         .task(id: isTouched) {
             guard !isTouched, !reduceMotion, !voiceOver else { return }
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: .seconds(1.3))
+            await sweep()
+            var pause = 0.9
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2.6))
+                try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled else { return }
                 family = Self.families[(Self.families.firstIndex(of: family)! + 1) % Self.families.count]
+                pause = 2.6
             }
         }
     }
@@ -80,7 +83,7 @@ struct DayScene: View {
         VStack(spacing: 3) {
             Text(pickedBlock.map(title) ?? name(of: family))
                 .font(.title2.weight(.semibold))
-            Text(pickedBlock.map(times) ?? firstBell)
+            Text(pickedBlock.map(times) ?? summary)
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.7))
@@ -88,8 +91,9 @@ struct DayScene: View {
         .foregroundStyle(.white)
         .lineLimit(1)
         .fixedSize()
+        // From one period to the next it keeps up with the finger.
         .contentTransition(.opacity)
-        .animation(.easeOut(duration: 0.15), value: picked)
+        .animation(.easeOut(duration: 0.15), value: picked == nil)
     }
 
     private var families: some View {
@@ -150,8 +154,10 @@ struct DayScene: View {
         }
     }
 
-    private var firstBell: String {
-        blocks.first.map { "First bell \(time($0.start))" } ?? ""
+    /// What sets the schedule apart: the block it adds, or when it starts.
+    private var summary: String {
+        blocks.first { $0.id.periodNumber == nil }.map { "\(title(of: $0)) \(times(of: $0))" }
+            ?? blocks.first.map { "First bell \(time($0.start))" } ?? ""
     }
 
     private func title(of block: Block) -> String {
@@ -169,13 +175,38 @@ struct DayScene: View {
     private func touch(at point: CGPoint?, metrics: StageMetrics) {
         guard let point else { return pick(nil) }
         isTouched = true
-        let x = Float((point.x - metrics.size.width / 2) / metrics.unit)
-        pick(blocks.indices.min { abs(middle(of: blocks[$0]) - x) < abs(middle(of: blocks[$1]) - x) })
+        pick(block(at: (point.x - metrics.size.width / 2) / metrics.unit))
     }
 
-    private func pick(_ index: Int?) {
+    /// Runs a touch of its own across the day, as a finger would.
+    private func sweep() async {
+        let start = Date.now
+        var touch: CGPoint?
+        defer {
+            // However it ends, it lifts, unless a real finger has taken over.
+            if flow.stage.touch == touch {
+                flow.stage.setTouch(nil)
+                pick(nil)
+            }
+        }
+        while !Task.isCancelled {
+            let progress = Date.now.timeIntervalSince(start) / 2.3
+            guard progress < 1 else { return }
+            let x = -0.43 + 0.86 * progress * progress * (3 - 2 * progress)
+            touch = flow.stage.point(x, -0.06)
+            flow.stage.setTouch(touch)
+            pick(block(at: x), isFelt: false)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func block(at x: Double) -> Int? {
+        blocks.indices.min { abs(Double(middle(of: blocks[$0])) - x) < abs(Double(middle(of: blocks[$1])) - x) }
+    }
+
+    private func pick(_ index: Int?, isFelt: Bool = true) {
         guard index != picked else { return }
-        if index != nil { flow.feel.tick() }
+        if index != nil, isFelt { flow.feel.tick() }
         picked = index
         flow.stage.pick(segment: index)
     }
