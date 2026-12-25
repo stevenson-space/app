@@ -146,7 +146,8 @@ struct ClassesScene: View {
         return ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(0..<rows, id: \.self) { row in
-                    HStack(spacing: 8) {
+                    // Lazy, because drawing every emoji at once holds up the scene.
+                    LazyHStack(spacing: 8) {
                         if row == 0, name.isEmpty {
                             chip("Free", emoji: ScheduleStyle.emoji(for: .free, name: nil),
                                  isSelected: model.config.freePeriods.contains(slot.period)) {
@@ -162,14 +163,16 @@ struct ClassesScene: View {
                             }
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 20)
         }
         .scrollIndicators(.hidden)
         .frame(minHeight: rows == 2 ? 96 : 44)
-        // Each class starts again from the first subjects.
-        .id(slot.period)
+        // Each class starts again from the first subject, and each search from
+        // its best match.
+        .id("\(slot.period)" + (focus == .name ? " " + name : ""))
     }
 
     private func chip(_ title: String, emoji: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
