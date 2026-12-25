@@ -2,6 +2,7 @@ import SwiftUI
 import ScheduleKit
 
 struct SettingsView: View {
+    @Environment(SceneNavigation.self) private var navigation
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -107,6 +108,17 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
+            Button {
+                navigation.replayOnboarding()
+            } label: {
+                Label {
+                    // A concrete color: a Button's label takes the tint.
+                    Text("Guided Setup")
+                        .foregroundStyle(Color.primary)
+                } icon: {
+                    Image(systemName: "checklist")
+                }
+            }
             aboutLink("Support", systemImage: "questionmark.circle",
                       destination: URL(string: "https://stevenson.space/app/support")!)
             aboutLink("Privacy Policy", systemImage: "hand.raised",
