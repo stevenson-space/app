@@ -31,7 +31,8 @@ struct OnboardingView: View {
                     if flow.isOpen {
                         scene
                             .id(flow.scene)
-                            .transition(.opacity)
+                            // Gone before the next one's words come in over it.
+                            .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.18))))
                     } else if !reduceMotion, !voiceOver {
                         // Whose countdown this is, where the first headline will be.
                         OnboardingWords(headline: "Stevenson Space", size: 38, detail: "")
@@ -92,8 +93,8 @@ struct OnboardingView: View {
                 try? await Task.sleep(for: .seconds(index == 0 ? 0.95 : 0.78))
             }
             guard !Task.isCancelled, !flow.isOpen else { return }
-            flow.stage.show(.point, over: 0.16)
-            try? await Task.sleep(for: .seconds(0.16))
+            flow.stage.show(.point, over: 0.22)
+            try? await Task.sleep(for: .seconds(0.27))
         }
         ring()
     }
@@ -122,6 +123,7 @@ struct OnboardingView: View {
                 try? await Task.sleep(for: .seconds(0.45))
             } else {
                 flow.stage.show(.point, over: 0.55)
+                if let dial = navigation.homeDialFrame { flow.stage.approach(dial) }
                 try? await Task.sleep(for: .seconds(0.58))
                 let dial = navigation.homeDialFrame
                 flow.stage.setRing(from: moment.start, to: moment.end)
