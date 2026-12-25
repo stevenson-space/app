@@ -49,6 +49,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                 .frame(maxWidth: isSideways ? .infinity : nil)
                 .layoutPriority(isSideways ? 0 : 1)
         }
+        // Its own container, so the headline can be read before the choices above it.
+        .accessibilityElement(children: .contain)
         .contentShape(.rect)
         .gesture(pageTurn, isEnabled: turnsPages && !scrolls)
         .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
@@ -155,6 +157,7 @@ struct OnboardingWords: View {
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 24)
+        .accessibilitySortPriority(1)
         .onAppear {
             // Either way it waits for the last scene's words to clear.
             withAnimation(reduceMotion ? .easeOut(duration: 0.3).delay(0.25) : .linear(duration: 1).delay(0.3)) { progress = 1 }

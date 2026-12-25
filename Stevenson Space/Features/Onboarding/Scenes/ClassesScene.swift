@@ -40,7 +40,9 @@ struct ClassesScene: View {
             if let current {
                 VStack(spacing: 14) {
                     editor(current)
-                    suggestions(current, slots: slots)
+                    if focus != .room {
+                        suggestions(current, slots: slots)
+                    }
                     if focus == nil {
                         dots(slots, current: current)
                     }
@@ -122,6 +124,7 @@ struct ClassesScene: View {
             }
             .font(.subheadline)
         }
+        .tint(.white)
         .padding(.horizontal, 24)
     }
 
