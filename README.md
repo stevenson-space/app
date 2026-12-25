@@ -70,21 +70,22 @@ A new install opens on the last three seconds before a bell. The bell strikes,
 and the same light becomes every scene that follows until it lands on Home as
 the real countdown dial. Three scenes show what the app does, then three make
 it the student's own. The app works with no setup at all (the bell tables are
-bundled), so every answer only personalizes: **Skip** jumps to set-up from the
-first frame, and **Finish Later** leaves from there, for Home or for the ID tab
-if the student asked to add theirs.
+bundled), so every answer only personalizes: **Skip Intro** jumps to set-up from the
+first frame, and every scene of set-up has its own way past it. It ends on Home,
+or on the ID tab if the student asked to add theirs.
 
 1. **The countdown** — the present moment during school, or a moment of the
    next school day when school is out.
 2. **The day** — a bell schedule as curtains of light, one per period. Drag
-   across it to read each period's times; tap another schedule to see it move.
+   across it to read each period's times, which it first does by itself; tap
+   another schedule to see it move.
 3. **The ID** — an invented barcode that a finger can scan, and an offer to
    open the ID tab at the end.
 4. **Lunch** — tap the world for 4th, 5th or 6th, then how much of it is lunch
    and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
    saved as it is chosen.
 5. **Classes** — tap a subject or type a name, and the light forms its emoji.
-   Rooms are optional, and any class can wait.
+   The next class follows by itself. Rooms are optional, and any class can wait.
 6. **The Lock Screen** — a class of the student's own counting down as an
    alert drops in, and the choice to turn alerts on.
 
