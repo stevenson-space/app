@@ -11,7 +11,7 @@ struct StudentIDScene: View {
             Color.clear
         } words: {
             OnboardingWords(headline: "Your ID,\non your phone.",
-                            detail: "Add it once from Infinite Campus.\nThen just scan.")
+                            detail: "Add it once from Infinite Campus,\nthen scan your phone, not your card.")
         } actions: {
             Group {
                 Button("Continue") { flow.go(to: .lunch) }
@@ -31,7 +31,7 @@ struct StudentIDScene: View {
                     .accessibilityAddTraits(flow.opensStudentID ? .isSelected : [])
                 }
             }
-            .arrives(after: 0.95)
+            .arrives(after: 0.5)
         }
     }
 }

@@ -32,11 +32,16 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     @GestureState private var isTurning = false
     @GestureState private var isTouching = false
     @State private var wordsHeight: CGFloat?
+    /// Whether the page has been up long enough for a tap to be meant for it.
+    @State private var isReady = false
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
     /// Whether a sideways drag moves to the neighbouring scene.
     var turnsPages = true
+    /// Whether to keep the main button at one height, with room under it for a
+    /// second one, so that it never moves from scene to scene.
+    var holdsActions = true
     var stageTouch: ((CGPoint?, StageMetrics) -> Void)?
     @ViewBuilder let overlay: (StageMetrics) -> Overlay
     @ViewBuilder let words: Words
@@ -60,6 +65,11 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
         .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
         .offset(x: isCurrent ? flow.drag * 70 : 0)
         .onAppear { scene = flow.scene }
+        .task {
+            // The second tap of a double tap belongs to the scene before.
+            try? await Task.sleep(for: .seconds(0.4))
+            isReady = true
+        }
         .onChange(of: isTurning) {
             // Settles a page whose drag was cut off. One that ended already has.
             if !isTurning { flow.endDrag(predicted: 0) }
@@ -108,6 +118,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                 words
             }
             VStack(spacing: 2) { actions }
+                .frame(minHeight: scrolls || !holdsActions ? nil : 100, alignment: .top)
+                .allowsHitTesting(isReady)
                 .padding(.horizontal, 24)
                 .padding(.top, scrolls ? 8 : 22)
         }
@@ -172,7 +184,9 @@ struct OnboardingWords: View {
             Text(detail)
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.68))
-                .arrives(after: 0.75)
+                .id(detail)
+                .transition(.blurReplace)
+                .arrives(after: 0.6)
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

@@ -41,7 +41,7 @@ struct RingScene: View {
         } actions: {
             Button("Continue") { flow.go(to: .day) }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
-                .arrives(after: 0.95)
+                .arrives(after: 0.5)
         }
         .onChange(of: moment, initial: true) {
             flow.stage.setRing(from: moment.start, to: moment.end)

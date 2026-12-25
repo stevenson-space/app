@@ -32,8 +32,12 @@ struct OnboardingView: View {
                         scene
                             .id(flow.scene)
                             .transition(.opacity)
-                    } else {
-                        Color.clear
+                    } else if !reduceMotion, !voiceOver {
+                        // Whose countdown this is, where the first headline will be.
+                        OnboardingWords(headline: "Stevenson Space", size: 38, detail: "")
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, screen.height * 0.17)
+                            .transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -176,14 +180,18 @@ private struct OnboardingTopBar: View {
                         .fontWeight(.semibold)
                 }
                 Spacer()
+                // The last two scenes have a way on of their own by the main button.
                 if !flow.scene.isSetup {
-                    Button("Skip") { flow.go(to: .lunch) }
-                } else if flow.scene != .glance {
+                    Button("Skip Intro") { flow.go(to: .lunch) }
+                } else if flow.scene == .lunch {
                     Button("Finish Later", action: leave)
                 }
             }
             .buttonStyle(OnboardingQuietButtonStyle())
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // Any larger and they cover the marks between them, so holding one
+            // shows it large instead, as in a system bar.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityShowsLargeContentViewer()
             .padding(.horizontal, 8)
         }
         .frame(minHeight: 44)
