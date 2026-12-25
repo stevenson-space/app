@@ -16,6 +16,13 @@ struct DayScene: View {
     @State private var family = BellFamily.standard
     @State private var picked: Int?
     @State private var isTouched = false
+    /// A fingertip for the touch the scene makes by itself.
+    @State private var showsFingertip = false
+    @State private var fingertipX = Self.reach.lowerBound
+
+    /// How far across the stage a day runs.
+    private static let reach = -0.43...0.43
+    private static let fingerHeight = -0.06
 
     private var blocks: [Block] { model.catalog.schedule(family: family)?.fullBlocks ?? [] }
     /// The block picked out, which a schedule with fewer of them may not have.
@@ -26,16 +33,28 @@ struct DayScene: View {
             ZStack {
                 reading
                     .position(metrics.point(0, 0.33))
-                ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                // The same periods from one schedule to the next, so they move with the light.
+                ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                    let isPicked = picked == index
                     mark(for: block)
                         .font(.system(size: max(metrics.unit * 0.038, 11), weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(picked == nil || picked == index ? 0.95 : 0.4))
+                        .foregroundStyle(.white.opacity(picked == nil || isPicked ? 0.95 : 0.4))
+                        // Clear of the glow under the finger.
+                        .scaleEffect(isPicked ? 1.7 : 1)
+                        .offset(y: isPicked ? metrics.unit * 0.045 : 0)
                         .position(metrics.point(CGFloat(middle(of: block)), -0.255))
+                        .transition(.opacity)
                 }
-                .transition(.opacity)
-                .id(family)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: picked)
+                Circle()
+                    .fill(.white.opacity(0.20))
+                    .strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
+                    .frame(width: metrics.unit * 0.11, height: metrics.unit * 0.11)
+                    .scaleEffect(showsFingertip ? 1 : 1.5)
+                    .opacity(showsFingertip ? 1 : 0)
+                    .position(metrics.point(fingertipX, Self.fingerHeight))
             }
-            .animation(.easeInOut(duration: 0.35), value: family)
+            .animation(reduceMotion ? .easeInOut(duration: 0.35) : .smooth(duration: 0.8), value: family)
             .arrives(after: 0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name(of: family)) bell schedule")
@@ -94,6 +113,7 @@ struct DayScene: View {
         // From one period to the next it keeps up with the finger.
         .contentTransition(.opacity)
         .animation(.easeOut(duration: 0.15), value: picked == nil)
+        .animation(.easeOut(duration: 0.15), value: family)
     }
 
     private var families: some View {
@@ -180,20 +200,26 @@ struct DayScene: View {
 
     /// Runs a touch of its own across the day, as a finger would.
     private func sweep() async {
+        guard !Task.isCancelled else { return }
         let start = Date.now
+        let time = 2.3
         var touch: CGPoint?
+        withAnimation(.easeOut(duration: 0.2)) { showsFingertip = true }
+        // The curve is the one worked out below.
+        withAnimation(.timingCurve(1 / 3, 0, 2 / 3, 1, duration: time)) { fingertipX = Self.reach.upperBound }
         defer {
+            withAnimation(.easeOut(duration: 0.25)) { showsFingertip = false }
             // However it ends, it lifts, unless a real finger has taken over.
             if flow.stage.touch == touch {
                 flow.stage.setTouch(nil)
                 pick(nil)
             }
         }
-        while !Task.isCancelled {
-            let progress = Date.now.timeIntervalSince(start) / 2.3
+        while !Task.isCancelled, !isTouched {
+            let progress = Date.now.timeIntervalSince(start) / time
             guard progress < 1 else { return }
-            let x = -0.43 + 0.86 * progress * progress * (3 - 2 * progress)
-            touch = flow.stage.point(x, -0.06)
+            let x = Self.reach.lowerBound + (Self.reach.upperBound - Self.reach.lowerBound) * progress * progress * (3 - 2 * progress)
+            touch = flow.stage.point(x, Self.fingerHeight)
             flow.stage.setTouch(touch)
             pick(block(at: x), isFelt: false)
             try? await Task.sleep(for: .milliseconds(16))
@@ -231,6 +257,7 @@ struct DayScene: View {
         let standard = model.catalog.schedule(family: .standard)?.fullBlocks ?? blocks
         guard let first = standard.first?.start.totalMinutes, let last = standard.last?.end.totalMinutes,
               last > first else { return 0 }
-        return Float(time.totalMinutes - first) / Float(last - first) * 0.86 - 0.43
+        return Float(time.totalMinutes - first) / Float(last - first) * Float(Self.reach.upperBound - Self.reach.lowerBound)
+            + Float(Self.reach.lowerBound)
     }
 }
