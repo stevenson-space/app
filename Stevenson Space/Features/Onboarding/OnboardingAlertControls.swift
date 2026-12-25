@@ -1,8 +1,8 @@
 import SwiftUI
 import ScheduleKit
 
-/// How long before a class ends its heads-up arrives. Settings and onboarding
-/// both show it under the heads-up switch.
+/// How long before a class ends its heads-up arrives, under onboarding's
+/// heads-up switch.
 struct HeadsUpLeadTimeStepper: View {
     @Environment(AppModel.self) private var model
 
@@ -16,8 +16,7 @@ struct HeadsUpLeadTimeStepper: View {
     }
 }
 
-/// When a special-day alert arrives: the day before or the morning of.
-/// Settings and onboarding both show it under the alert's switch.
+/// When a special-day alert arrives, under onboarding's switch for it.
 struct AlertTimePicker: View {
     @Environment(AppModel.self) private var model
     let time: WritableKeyPath<NotificationPrefs, HourMinute>

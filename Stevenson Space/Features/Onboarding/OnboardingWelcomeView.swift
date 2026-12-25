@@ -104,7 +104,7 @@ struct OnboardingWelcomeView: View {
     /// middle of summer, or when the next one has no bells.
     private var regularDay: DayTimeline {
         let day = model.today.advanced(by: 1)
-        let standard = DayOverride(day: day, type: .bell(family: .standard, rotation: nil))
+        let standard = DayOverride(day: day, type: .bell(family: .standard))
         return resolveDay(day, inputs: ResolverInputs(
             overrides: [day: standard], config: model.config, catalog: model.catalog))
     }

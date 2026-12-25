@@ -45,16 +45,6 @@ import Foundation
         #expect(!lines.contains { $0.contains("4A") })
     }
 
-    @Test func abLunchFallsBackToFullPeriodOnEarlyDismissal() throws {
-        // Spec-mandated: any schedule without A/B subdivisions gives the whole
-        // base period to lunch — including finals days.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-        let config = UserConfig(lunch: SplitAssignment(basePeriod: 4, choice: .b))
-        let t = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map, config: config))
-        let lines = TestSupport.lines(t)
-        #expect(lines.contains("11:00-11:40 4 lunch Lunch"))
-    }
-
     @Test func advisoryWorksLikeLunch() {
         let config = UserConfig(
             lunch: SplitAssignment(basePeriod: 5, choice: .a),
@@ -95,17 +85,6 @@ import Foundation
 
         let block = timeline(config).blocks.first { $0.id == "3" }
         #expect(block?.room == "214")
-    }
-
-    @Test func customNamesSurviveFinalsReordering() throws {
-        // Early Dismissal rotation 1 runs period 6 first; the name must follow.
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-        let config = UserConfig(customizations: [
-            "6": PeriodCustomization(name: "AP Chemistry", room: "118")
-        ])
-        let t = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map, config: config))
-        #expect(t.blocks.first?.id == "6")
-        #expect(t.blocks.first?.displayName == "AP Chemistry")
     }
 
     @Test func freePeriodsGetFreeRole() {

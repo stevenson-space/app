@@ -47,7 +47,7 @@ import Testing
         var inputs = ResolverInputs(catalog: TestSupport.catalog)
         inputs.overrides[monday] = DayOverride(day: monday, type: .noSchool)
         let summer = monday.advanced(by: 1)
-        inputs.overrides[summer] = DayOverride(day: summer, type: .bell(family: .summer, rotation: nil))
+        inputs.overrides[summer] = DayOverride(day: summer, type: .bell(family: .summer))
         let cached = TestSupport.septemberLunchPayload
         let entries = LunchWidgetTimelinePlanner.entries(from: monday.date()!, cachedData: cached, inputs: inputs)
         #expect(entries.count == 8)

@@ -91,7 +91,7 @@ rows are marked privacy-sensitive using WidgetKit's system redaction support.
 
 Large-widget validation (September 20, 2026): all 225 ScheduleKit tests pass.
 The app and extension build for the iOS Simulator. Previews cover ordinary and
-dense split schedules, free periods, late arrival, assembly, finals, passing,
+dense split schedules, free periods, late arrival, assembly, passing,
 lead-in, dismissal, weekends, long names, large text, and privacy redaction.
 
 Large-widget visual refinement (September 20, 2026): the app and embedded
@@ -216,8 +216,7 @@ Use these flows for regression checks:
   confirm timer text counts down and stops at zero if a transition is delayed,
   and the inline slot moves on to the next bell's time.
 - Check the real first bell minus 15 minutes, dismissal, and five minutes later.
-  Observe a late-arrival or other special day, consecutive free periods, and a
-  zero-gap finals/makeup transition when available.
+  Observe a late-arrival or other special day and consecutive free periods.
 - Edit configuration/overrides and refresh the calendar in the app; verify widgets
   pick up the data. Test taps from every family while Home is showing another date
   and while a different tab is selected.

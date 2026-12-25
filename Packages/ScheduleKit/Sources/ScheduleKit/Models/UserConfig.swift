@@ -72,7 +72,7 @@ public struct UserConfig: Equatable, Sendable {
     /// full-period class anchored at the period itself.
     public private(set) var periodPlans: [Int: PeriodPlan]
     /// Keyed by `PeriodID.storageKey` of a class's *anchor* — identity, never
-    /// position, so names survive finals reordering and 1½-period spans.
+    /// position, so names follow their classes across 1½-period spans.
     public var customizations: [String: PeriodCustomization]
     public var timeFormat: TimeFormatPref
     public var appearance: AppearancePref
@@ -451,15 +451,13 @@ extension UserConfig: Codable {
 /// A user-forced schedule type for one specific date. Keyed to the date, so it
 /// expires naturally and a sync can never clobber it.
 public enum OverrideType: Codable, Equatable, Hashable, Sendable {
-    case bell(family: BellFamily, rotation: EDRotation?)
+    case bell(family: BellFamily)
     case noSchool
     case asynchronous
 
     public var displayName: String {
         switch self {
-        case .bell(let family, let rotation):
-            if let rotation { return "\(family.displayName) · \(rotation.shortName)" }
-            return family.displayName
+        case .bell(let family): return family.displayName
         case .noSchool: return "No School"
         case .asynchronous: return "Asynchronous E-Learning"
         }

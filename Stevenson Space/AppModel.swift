@@ -494,6 +494,7 @@ final class AppModel {
             refreshDerived()
         }
         rescheduleNotifications()
+        Task { await refreshNotificationAuthorization() }
         Task { await sync(force: false) }
         Task { await syncLunch(force: false) }
     }
@@ -545,6 +546,13 @@ final class AppModel {
 
     private(set) var notificationAuthDenied = false
 
+    func refreshNotificationAuthorization() async {
+        let denied = await NotificationScheduler.shared.isAuthorizationDenied()
+        if denied != notificationAuthDenied {
+            notificationAuthDenied = denied
+        }
+    }
+
     /// Enabling a notification feature must clear the system permission first;
     /// on denial the toggle snaps back and Settings explains why.
     func setNotificationFeatureEnabled(_ feature: WritableKeyPath<NotificationPrefs, Bool>, _ enabled: Bool) {
@@ -562,6 +570,21 @@ final class AppModel {
                 updatePrefs { $0[keyPath: feature] = false }
             }
         }
+    }
+
+    /// A fixed reference Monday run on `family` with the student's own classes,
+    /// for the notification settings to preview alerts on. Previews come from
+    /// the real planner, so they're worded exactly like the alerts that arrive,
+    /// without picking up real-date labels or Friday advisory collapse.
+    func notificationPreviewDay(running family: BellFamily) -> DayTimeline {
+        // 2001-01-01 is a Monday, matching `standardTemplate`.
+        let referenceMonday = DayKey(year: 2001, month: 1, day: 1)
+        let inputs = ResolverInputs(
+            overrides: [referenceMonday: DayOverride(day: referenceMonday, type: .bell(family: family))],
+            config: config,
+            catalog: catalog,
+            years: [])
+        return resolveDay(referenceMonday, inputs: inputs)
     }
 
     func rescheduleNotifications() {

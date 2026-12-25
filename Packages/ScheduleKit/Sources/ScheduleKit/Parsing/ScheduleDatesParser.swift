@@ -12,9 +12,8 @@ public enum DayTypeFamily: Hashable, Sendable {
         switch self {
         case .noSchool: return 0
         case .asynchronous: return 1
-        case .bell(.earlyDismissal): return 2
-        case .bell: return 3
-        case .unknown: return 4
+        case .bell: return 2
+        case .unknown: return 3
         }
     }
 }
@@ -53,8 +52,7 @@ public struct DayTypeMap: Equatable, Sendable {
     /// The entry that decides `day`, by precedence when several apply.
     ///
     /// A multi-day range speaks for the school days inside it, so on a weekend
-    /// it is skipped: a Friday–Monday finals range must not turn the Saturday
-    /// between into a finals day. No School ranges still apply, and a weekend
+    /// it is skipped. No School ranges still apply, and a weekend
     /// listed as its own date always counts, even inside a No School range.
     public func match(_ day: DayKey) -> Match? {
         let isWeekend = day.isWeekend
@@ -123,6 +121,7 @@ public enum ScheduleDatesParser {
         var entries: [DayTypeMap.Entry] = []
         var warnings: [String] = []
 
+        var hasRetiredDates = false
         for key in dict.keys.sorted() {
             guard let list = dict[key] as? [String] else {
                 warnings.append("'\(key)' is not an array of strings; skipped")
@@ -131,6 +130,10 @@ public enum ScheduleDatesParser {
             let family = family(forKey: key)
             for raw in list {
                 if let span = parseSpan(raw) {
+                    guard let family else {
+                        hasRetiredDates = true
+                        continue
+                    }
                     entries.append(.init(rawKey: key, family: family, span: span))
                 } else {
                     warnings.append("unparseable date '\(raw)' under '\(key)'; skipped")
@@ -138,14 +141,14 @@ public enum ScheduleDatesParser {
             }
         }
 
-        guard !entries.isEmpty else { throw ParserError.noValidEntries }
+        guard !entries.isEmpty || hasRetiredDates else { throw ParserError.noValidEntries }
         entries.sort { ($0.span.start, $0.family.precedenceRank) < ($1.span.start, $1.family.precedenceRank) }
         return DayTypeMap(entries: entries, warnings: warnings)
     }
 
     /// Case-insensitive, whitespace-tolerant key registry. Unknown keys are
     /// preserved so future types degrade to an honest "no details" state.
-    public static func family(forKey rawKey: String) -> DayTypeFamily {
+    public static func family(forKey rawKey: String) -> DayTypeFamily? {
         let normalized = rawKey
             .lowercased()
             .replacingOccurrences(of: "—", with: "-")
@@ -165,7 +168,7 @@ public enum ScheduleDatesParser {
         case "pm assembly", "pm assembly schedule":
             return .bell(.pmAssembly)
         case "early dismissal":
-            return .bell(.earlyDismissal)
+            return nil // Ignore obsolete entries in cached and remote calendars.
         case "summer", "summer school", "summer schedule":
             return .bell(.summer)
         case "no school", "non-attendance day", "no school - weekend":

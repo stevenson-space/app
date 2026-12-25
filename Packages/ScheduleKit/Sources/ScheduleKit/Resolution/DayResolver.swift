@@ -47,10 +47,9 @@ public func resolveDay(_ day: DayKey,
     // 1. Manual override.
     if let override = inputs.overrides[day] {
         switch override.type {
-        case .bell(let family, let rotation):
-            let uncertain = family == .earlyDismissal && rotation == nil
-            return schoolTimeline(day: day, family: family, rotation: rotation,
-                                  provenance: .override, rotationUncertain: uncertain,
+        case .bell(let family):
+            return schoolTimeline(day: day, family: family,
+                                  provenance: .override,
                                   labeledDay: labeledDay, inputs: inputs,
                                   freePeriodGrouping: freePeriodGrouping, calendar: calendar)
         case .noSchool:
@@ -66,13 +65,8 @@ public func resolveDay(_ day: DayKey,
     if let match = inputs.map?.match(day) {
         switch match.family {
         case .bell(let family):
-            var rotation: EDRotation? = nil
-            var uncertain = false
-            if family == .earlyDismissal {
-                (rotation, uncertain) = inferEDRotation(day: day, span: match.span, calendar: calendar)
-            }
-            return schoolTimeline(day: day, family: family, rotation: rotation,
-                                  provenance: .remoteMap, rotationUncertain: uncertain,
+            return schoolTimeline(day: day, family: family,
+                                  provenance: .remoteMap,
                                   labeledDay: labeledDay, inputs: inputs,
                                   freePeriodGrouping: freePeriodGrouping, calendar: calendar)
         case .noSchool:
@@ -116,42 +110,26 @@ public func resolveDay(_ day: DayKey,
     }
 
     // 6. Unlisted in-session weekday: Standard by design.
-    return schoolTimeline(day: day, family: .standard, rotation: nil,
-                          provenance: .defaultStandard, rotationUncertain: false,
+    return schoolTimeline(day: day, family: .standard,
+                          provenance: .defaultStandard,
                           labeledDay: labeledDay, inputs: inputs,
                           freePeriodGrouping: freePeriodGrouping, calendar: calendar)
-}
-
-/// Finals rotation from a date's position in its map span, counting school
-/// weekdays only. Ordinal 0 → rotation 1, ordinal 1 → rotation 2; deeper
-/// ordinals alternate by parity but are flagged uncertain, as is a standalone
-/// single date (no range to infer from).
-func inferEDRotation(day: DayKey, span: DateSpan, calendar: Calendar) -> (EDRotation?, Bool) {
-    guard !span.isSingleDay else { return (.rotation1, true) }
-    let weekdays = span.days(calendar: calendar).filter { !$0.isWeekend }
-    guard let ordinal = weekdays.firstIndex(of: day) else {
-        // A weekend date inside an ED span. `DayTypeMap.match` keeps these
-        // out of `resolveDay`; stay honest if one arrives anyway.
-        return (.rotation1, true)
-    }
-    let rotation: EDRotation = ordinal.isMultiple(of: 2) ? .rotation1 : .rotation2
-    return (rotation, ordinal >= 2)
 }
 
 // MARK: - Timeline construction
 
 private func bareTimeline(day: DayKey, kind: DayKind, label: String,
                           note: String?, provenance: Provenance) -> DayTimeline {
-    DayTimeline(day: day, kind: kind, family: nil, rotation: nil,
+    DayTimeline(day: day, kind: kind, family: nil,
                 scheduleLabel: label, dayNote: note, provenance: provenance,
-                rotationUncertain: false, blocks: [], moments: [])
+                blocks: [], moments: [])
 }
 
-private func schoolTimeline(day: DayKey, family: BellFamily, rotation: EDRotation?,
-                            provenance: Provenance, rotationUncertain: Bool,
+private func schoolTimeline(day: DayKey, family: BellFamily,
+                            provenance: Provenance,
                             labeledDay: String?, inputs: ResolverInputs,
                             freePeriodGrouping: FreePeriodGrouping, calendar: Calendar) -> DayTimeline {
-    guard let schedule = inputs.catalog.schedule(family: family, rotation: rotation) else {
+    guard let schedule = inputs.catalog.schedule(family: family) else {
         // A bell family with no bundled table is a data bug; degrade honestly.
         return bareTimeline(day: day, kind: .unknownType(name: family.displayName),
                             label: family.displayName, note: labeledDay, provenance: provenance)
@@ -159,17 +137,14 @@ private func schoolTimeline(day: DayKey, family: BellFamily, rotation: EDRotatio
 
     let blocks = personalizedBlocks(schedule: schedule, config: inputs.config,
                                     day: day, calendar: calendar)
-    let notes = [labeledDay, schedule.rotation?.shortName].compactMap(\.self)
 
     return DayTimeline(
         day: day,
         kind: .school,
         family: family,
-        rotation: schedule.rotation,
         scheduleLabel: schedule.displayName,
-        dayNote: notes.isEmpty ? nil : notes.joined(separator: " · "),
+        dayNote: labeledDay,
         provenance: provenance,
-        rotationUncertain: rotationUncertain,
         blocks: blocks,
         moments: buildMoments(from: blocks, freePeriodGrouping: freePeriodGrouping))
 }
@@ -183,7 +158,7 @@ private func schoolTimeline(day: DayKey, family: BellFamily, rotation: EDRotatio
 public func standardTemplate(config: UserConfig,
                              catalog: BellScheduleCatalog,
                              calendar: Calendar = SchoolTime.calendar) -> [ResolvedBlock] {
-    guard let schedule = catalog.schedule(family: .standard, rotation: nil) else { return [] }
+    guard let schedule = catalog.schedule(family: .standard) else { return [] }
     // 2001-01-01 is a Monday.
     let referenceMonday = DayKey(year: 2001, month: 1, day: 1)
     return personalizedBlocks(schedule: schedule, config: config,
@@ -199,9 +174,7 @@ public func standardTemplate(config: UserConfig,
 /// On splittable schedules, contiguous class slots sharing an anchor merge
 /// into one block (chemistry 2–3A is one continuous class; the internal bell
 /// doesn't apply to it). Schedules without A/B tables resolve one block per
-/// period with the safe-direction precedence `lunch > advisory > class > free`,
-/// and never merge — on a finals day the app can't know which slot hosts a
-/// 1½-period class's final.
+/// period with precedence given to lunch, then advisory, class, and free time.
 func personalizedBlocks(schedule: BellSchedule, config rawConfig: UserConfig,
                         day: DayKey, calendar: Calendar) -> [ResolvedBlock] {
     // Advisory (freshman) doesn't meet on Fridays, Late Arrival days, or
@@ -313,7 +286,6 @@ private func specialRole(_ id: PeriodID) -> BlockRole {
     case .homeroom: return .homeroom
     case .activity: return .activity
     case .assembly: return .assembly
-    case .makeup: return .makeup
     case .summer: return .summerSchool
     case .period: return .classPeriod
     }

@@ -659,7 +659,6 @@ struct RestingWidgetBackground: View {
     ScheduleProvider.fullDayExample(dense: true)
     ScheduleProvider.fullDayExample(family: .lateArrival)
     ScheduleProvider.fullDayExample(family: .pmAssembly)
-    ScheduleProvider.fullDayExample(family: .earlyDismissal)
 }
 
 struct LargeSchedulePrivacyPreview: PreviewProvider {

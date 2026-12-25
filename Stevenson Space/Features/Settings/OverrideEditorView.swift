@@ -3,23 +3,17 @@ import ScheduleKit
 
 /// Manual day-type override: for the morning the school changes plans at 6 AM
 /// or the map is wrong. Keyed to a single date; sync never touches it.
-/// Choosing Early Dismissal requires picking a rotation — there's no range to
-/// infer it from. Release builds offer Early Dismissal only on a day that
-/// already uses it, so a student can correct the finals rotation without
-/// putting finals on an ordinary day; DEBUG builds offer it on any date.
 struct OverrideEditorView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    var initialDay: DayKey? = nil
 
     @State private var selectedDate = Date()
     @State private var choice: Choice? = nil
-    @State private var rotation: EDRotation = .rotation1
     @State private var initialized = false
     @State private var saves = 0
 
     enum Choice: String, CaseIterable, Identifiable {
-        case standard, lateArrival, odyssey, activityPeriod, pmAssembly, earlyDismissal
+        case standard, lateArrival, odyssey, activityPeriod, pmAssembly
         #if DEBUG
         case summer
         #endif
@@ -34,7 +28,6 @@ struct OverrideEditorView: View {
             case .odyssey: return "Odyssey"
             case .activityPeriod: return "Activity Period"
             case .pmAssembly: return "PM Assembly"
-            case .earlyDismissal: return "Early Dismissal (Finals)"
             #if DEBUG
             case .summer: return "Summer School"
             #endif
@@ -43,16 +36,15 @@ struct OverrideEditorView: View {
             }
         }
 
-        func overrideType(rotation: EDRotation) -> OverrideType {
+        var overrideType: OverrideType {
             switch self {
-            case .standard: return .bell(family: .standard, rotation: nil)
-            case .lateArrival: return .bell(family: .lateArrival, rotation: nil)
-            case .odyssey: return .bell(family: .odyssey, rotation: nil)
-            case .activityPeriod: return .bell(family: .activityPeriod, rotation: nil)
-            case .pmAssembly: return .bell(family: .pmAssembly, rotation: nil)
-            case .earlyDismissal: return .bell(family: .earlyDismissal, rotation: rotation)
+            case .standard: return .bell(family: .standard)
+            case .lateArrival: return .bell(family: .lateArrival)
+            case .odyssey: return .bell(family: .odyssey)
+            case .activityPeriod: return .bell(family: .activityPeriod)
+            case .pmAssembly: return .bell(family: .pmAssembly)
             #if DEBUG
-            case .summer: return .bell(family: .summer, rotation: nil)
+            case .summer: return .bell(family: .summer)
             #endif
             case .noSchool: return .noSchool
             case .asynchronous: return .asynchronous
@@ -73,18 +65,6 @@ struct OverrideEditorView: View {
 
     private var selectedDay: DayKey { DayKey(date: selectedDate) }
 
-    private var choices: [Choice] {
-        #if DEBUG
-        return Choice.allCases
-        #else
-        // The current selection keeps its row until a date change prefills a
-        // new one, so the picker never holds a selection without a tag.
-        let offersFinals = choice == .earlyDismissal
-            || model.timeline(for: selectedDay).family == .earlyDismissal
-        return Choice.allCases.filter { $0 != .earlyDismissal || offersFinals }
-        #endif
-    }
-
     var body: some View {
         Form {
             Section {
@@ -96,7 +76,7 @@ struct OverrideEditorView: View {
                     if choice == nil {
                         Text("Choose a schedule").tag(nil as Choice?)
                     }
-                    ForEach(choices) { option in
+                    ForEach(Choice.allCases) { option in
                         Text(option.label).tag(Optional(option))
                     }
                 }
@@ -105,20 +85,12 @@ struct OverrideEditorView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if choice == .earlyDismissal {
-                    Picker("Finals rotation", selection: $rotation) {
-                        ForEach(EDRotation.allCases, id: \.self) { rotation in
-                            Text(rotation.displayName).tag(rotation)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                }
             }
 
             Section {
                 Button("Save Override") {
                     guard let choice else { return }
-                    model.setOverride(day: selectedDay, type: choice.overrideType(rotation: rotation))
+                    model.setOverride(day: selectedDay, type: choice.overrideType)
                     saves += 1
                     dismiss()
                 }
@@ -136,8 +108,8 @@ struct OverrideEditorView: View {
         .onAppear {
             guard !initialized else { return }
             initialized = true
-            // Use the requested day, or the app's "today", within the school year.
-            let date = (initialDay ?? model.today).date() ?? Date()
+            // Use the app's "today" within the school year.
+            let date = model.today.date() ?? Date()
             selectedDate = min(max(date, dateRange.lowerBound), dateRange.upperBound)
             prefill(for: DayKey(date: selectedDate))
         }
@@ -150,7 +122,6 @@ struct OverrideEditorView: View {
         // Always reset from this date's effective schedule. Carrying a previous
         // date's draft into a new date can unintentionally hide its lunch menu.
         let timeline = model.timeline(for: day)
-        rotation = timeline.rotation ?? .rotation1
         if let family = timeline.family {
             switch family {
             case .standard: choice = .standard
@@ -158,7 +129,6 @@ struct OverrideEditorView: View {
             case .odyssey: choice = .odyssey
             case .activityPeriod: choice = .activityPeriod
             case .pmAssembly: choice = .pmAssembly
-            case .earlyDismissal: choice = .earlyDismissal
             #if DEBUG
             case .summer: choice = .summer
             #else

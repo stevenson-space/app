@@ -55,7 +55,7 @@ struct OnboardingExtrasView: View {
                 }
                 Divider().padding(.leading, 16)
                 alertToggle("Morning alert on special days",
-                            detail: "On Late Arrival, assembly and finals days.",
+                            detail: "On Late Arrival and assembly days.",
                             feature: \.morningEnabled)
                 if model.prefs.morningEnabled {
                     alertSetting { AlertTimePicker(time: \.morningTime) }

@@ -2,7 +2,6 @@ import SwiftUI
 import ScheduleKit
 
 struct SettingsView: View {
-    @Environment(SceneNavigation.self) private var navigation
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -10,7 +9,6 @@ struct SettingsView: View {
             Form {
                 myScheduleSection
                 notificationsSection
-                specialDayAlertsSection
                 overrideSection
                 appearanceSection
                 aboutSection
@@ -40,47 +38,14 @@ struct SettingsView: View {
 
     private var notificationsSection: some View {
         Section {
-            Toggle("End-of-period heads-up", isOn: featureBinding(\.blockEndEnabled))
-
-            if model.prefs.blockEndEnabled {
-                HeadsUpLeadTimeStepper()
+            NavigationLink {
+                NotificationSettingsView()
+            } label: {
+                Label("Notifications", systemImage: "bell")
             }
         } header: {
-            Text("Notifications")
-        } footer: {
-            if model.notificationAuthDenied {
-                Text("Notifications are turned off for this app in iOS Settings. Allow them there, then try again.")
-                    .foregroundStyle(.orange)
-            }
+            Text("Alerts")
         }
-    }
-
-    /// The same alert at two moments: the day before a special day, and that
-    /// morning. Either, both, or neither.
-    private var specialDayAlertsSection: some View {
-        Section {
-            Toggle("Day before", isOn: featureBinding(\.dayBeforeEnabled))
-            if model.prefs.dayBeforeEnabled {
-                AlertTimePicker(time: \.dayBeforeTime)
-            }
-
-            Toggle("Morning of", isOn: featureBinding(\.morningEnabled))
-            if model.prefs.morningEnabled {
-                AlertTimePicker(time: \.morningTime)
-            }
-        } header: {
-            Text("Special-Day Alerts")
-        } footer: {
-            Text("On days with a different bell schedule, like Late Arrival, assemblies and finals, and on e-learning days. The day-before alert also covers days off, like holidays and breaks.")
-        }
-    }
-
-    /// Turning a notification on asks for permission first; see
-    /// `AppModel.setNotificationFeatureEnabled`.
-    private func featureBinding(_ feature: WritableKeyPath<NotificationPrefs, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { model.prefs[keyPath: feature] },
-            set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
     }
 
     // MARK: - Override
@@ -142,17 +107,6 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
-            Button {
-                navigation.replayOnboarding()
-            } label: {
-                Label {
-                    // A concrete color: a Button's label takes the tint.
-                    Text("Guided Setup")
-                        .foregroundStyle(Color.primary)
-                } icon: {
-                    Image(systemName: "checklist")
-                }
-            }
             aboutLink("Support", systemImage: "questionmark.circle",
                       destination: URL(string: "https://stevenson.space/app/support")!)
             aboutLink("Privacy Policy", systemImage: "hand.raised",
@@ -229,16 +183,10 @@ struct DeveloperSection: View {
                  day: DayKey(year: 2026, month: 9, day: 14), time: HourMinute(hour: 16, minute: 0)),
         Scenario(label: "Late Arrival (override)",
                  day: DayKey(year: 2026, month: 9, day: 15), time: HourMinute(hour: 9, minute: 30),
-                 override: .bell(family: .lateArrival, rotation: nil)),
-        Scenario(label: "Finals Day 1 (override)",
-                 day: DayKey(year: 2026, month: 12, day: 17), time: HourMinute(hour: 8, minute: 45),
-                 override: .bell(family: .earlyDismissal, rotation: .rotation1)),
-        Scenario(label: "Finals · Makeup zero-gap",
-                 day: DayKey(year: 2026, month: 12, day: 17), time: HourMinute(hour: 11, minute: 50),
-                 override: .bell(family: .earlyDismissal, rotation: .rotation1)),
+                 override: .bell(family: .lateArrival)),
         Scenario(label: "PM Assembly (override)",
                  day: DayKey(year: 2026, month: 9, day: 16), time: HourMinute(hour: 14, minute: 50),
-                 override: .bell(family: .pmAssembly, rotation: nil)),
+                 override: .bell(family: .pmAssembly)),
         Scenario(label: "Async day (override)",
                  day: DayKey(year: 2026, month: 9, day: 17), time: HourMinute(hour: 10, minute: 0),
                  override: .asynchronous),

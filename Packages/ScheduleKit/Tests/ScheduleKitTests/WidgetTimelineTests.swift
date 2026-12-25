@@ -31,7 +31,7 @@ import Testing
 
     @Test(arguments: BellFamily.allCases)
     func everyFamilyUsesActualBoundaries(family: BellFamily) throws {
-        let override = DayOverride(day: monday, type: .bell(family: family, rotation: .rotation1))
+        let override = DayOverride(day: monday, type: .bell(family: family))
         var config = UserConfig(freePeriods: [6, 7])
         config.setPairedAdvisory(basePeriod: 4, advisoryHalf: .a)
         let inputs = TestSupport.inputs(overrides: [monday: override], config: config)
@@ -99,18 +99,6 @@ import Testing
         #expect(current.upcoming?.role == .lunch)
         #expect(TimeDisplay.time(focus.start, config.timeFormat) == "9:26")
         #expect(TimeDisplay.time(focus.end, .twelveHour) == "10:38 AM")
-    }
-
-    @Test func finalsRotationsAndZeroLengthGap() throws {
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-        let inputs = TestSupport.inputs(map: map)
-        for (date, firstID) in [(day(2026, 12, 17), "6"), (day(2026, 12, 18), "5")] {
-            let start = entry(at: TestSupport.at(date, 8, 30), inputs: inputs)
-            #expect(start.focus?.id == firstID)
-            let makeup = entry(at: TestSupport.at(date, 11, 40), inputs: inputs)
-            #expect(makeup.focus?.id == "makeup")
-            guard case .inBlock = makeup.state else { Issue.record("Zero gap became passing"); return }
-        }
     }
 
     @Test func lateArrivalLeadInUsesAdjustedStart() throws {

@@ -14,7 +14,7 @@ struct GetCurrentClassIntent: AppIntent {
         let inquiry = context.inquiry
         let text = inquiry.currentClass.map { context.summary($0) } ?? context.status(inquiry)
         return .result(value: inquiry.currentClass.map(ScheduleBlockEntity.init),
-                       dialog: "\(context.qualifying(text, for: inquiry.timeline))")
+                       dialog: "\(text)")
     }
 }
 
@@ -29,7 +29,7 @@ struct GetCurrentPeriodIntent: AppIntent {
         let inquiry = context.inquiry
         let text = inquiry.currentPeriod.map { context.summary($0) } ?? context.status(inquiry)
         return .result(value: inquiry.currentPeriod.map(ScheduleBlockEntity.init),
-                       dialog: "\(context.qualifying(text, for: inquiry.timeline))")
+                       dialog: "\(text)")
     }
 }
 
@@ -50,7 +50,7 @@ struct GetNextClassIntent: AppIntent {
                 ?? "There are no more scheduled classes starting today."
         }
         return .result(value: inquiry.nextClass.map(ScheduleBlockEntity.init),
-                       dialog: "\(context.qualifying(text, for: inquiry.timeline))")
+                       dialog: "\(text)")
     }
 }
 

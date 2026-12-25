@@ -132,32 +132,6 @@
       ]
     },
     {
-      "id": "earlyDismissal1",
-      "family": "earlyDismissal",
-      "rotation": 1,
-      "displayName": "Early Dismissal",
-      "fullBlocks": [
-        { "period": "6", "start": "8:30", "end": "9:10" },
-        { "period": "2", "start": "9:20", "end": "10:00" },
-        { "period": "3", "start": "10:10", "end": "10:50" },
-        { "period": "4", "start": "11:00", "end": "11:40" },
-        { "period": "makeup", "start": "11:40", "end": "12:30" }
-      ]
-    },
-    {
-      "id": "earlyDismissal2",
-      "family": "earlyDismissal",
-      "rotation": 2,
-      "displayName": "Early Dismissal",
-      "fullBlocks": [
-        { "period": "5", "start": "8:30", "end": "9:10" },
-        { "period": "1", "start": "9:20", "end": "10:00" },
-        { "period": "7", "start": "10:10", "end": "10:50" },
-        { "period": "8", "start": "11:00", "end": "11:40" },
-        { "period": "makeup", "start": "11:40", "end": "12:30" }
-      ]
-    },
-    {
       "id": "summer",
       "family": "summer",
       "displayName": "Summer School",

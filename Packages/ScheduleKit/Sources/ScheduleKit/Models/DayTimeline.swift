@@ -8,7 +8,6 @@ public enum BlockRole: String, Codable, Hashable, Sendable {
     case homeroom
     case activity
     case assembly
-    case makeup
     case summerSchool
 
     /// Roles the student actually attends (drives notifications and countdown focus).
@@ -18,7 +17,7 @@ public enum BlockRole: String, Codable, Hashable, Sendable {
 /// One concrete personalized block on a specific day, with materialized instants.
 /// Intervals are half-open: [start, end).
 public struct ResolvedBlock: Identifiable, Hashable, Sendable {
-    /// Stable within the day, e.g. "4", "4A", "2+3A", "makeup". Notification
+    /// Stable within the day, e.g. "4", "4A", "2+3A". Notification
     /// identifiers reuse it.
     public let id: String
     /// Underlying period identity used by the state machine for passing-period
@@ -114,28 +113,24 @@ public struct DayTimeline: Hashable, Sendable {
     public let day: DayKey
     public let kind: DayKind
     public let family: BellFamily?
-    public let rotation: EDRotation?
     public let scheduleLabel: String
-    /// Extra context line: "Freshman Orientation", "Finals Day 1", …
+    /// Calendar annotation, such as "Freshman Orientation".
     public let dayNote: String?
     public let provenance: Provenance
-    public let rotationUncertain: Bool
     /// Display list (every personalized block, including both halves of a split).
     public let blocks: [ResolvedBlock]
     /// State-machine list (free runs merged by default, separate for widgets).
     public let moments: [ResolvedSpan]
 
-    public init(day: DayKey, kind: DayKind, family: BellFamily?, rotation: EDRotation?,
+    public init(day: DayKey, kind: DayKind, family: BellFamily?,
                 scheduleLabel: String, dayNote: String?, provenance: Provenance,
-                rotationUncertain: Bool, blocks: [ResolvedBlock], moments: [ResolvedSpan]) {
+                blocks: [ResolvedBlock], moments: [ResolvedSpan]) {
         self.day = day
         self.kind = kind
         self.family = family
-        self.rotation = rotation
         self.scheduleLabel = scheduleLabel
         self.dayNote = dayNote
         self.provenance = provenance
-        self.rotationUncertain = rotationUncertain
         self.blocks = blocks
         self.moments = moments
     }

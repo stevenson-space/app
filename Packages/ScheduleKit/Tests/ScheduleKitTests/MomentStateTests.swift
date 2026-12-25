@@ -71,28 +71,6 @@ import Foundation
         #expect(classHalf.role == .classPeriod)
     }
 
-    @Test func zeroGapMakeupNeverShowsPassing() throws {
-        let map = try TestSupport.map(#"{"Early Dismissal": ["12/17/2026-12/18/2026"]}"#)
-        let t = resolveDay(day(2026, 12, 17), inputs: TestSupport.inputs(map: map))
-
-        guard case .inBlock(let fourth, _) = state(t, 11, 39, 59) else {
-            Issue.record("expected period 4 at 11:39:59"); return
-        }
-        #expect(fourth.id == "4")
-
-        // At 11:40:00 exactly, Makeup has begun — no passing state exists.
-        guard case .inBlock(let makeup, let next) = state(t, 11, 40) else {
-            Issue.record("expected Makeup at 11:40:00"); return
-        }
-        #expect(makeup.id == "makeup")
-        #expect(next == nil)
-
-        // Normal finals passing gaps still read as passing.
-        guard case .passing(_, _, .betweenPeriods) = state(t, 10, 0) else {
-            Issue.record("expected passing at 10:00"); return
-        }
-    }
-
     @Test func mergedFreeSpanCountsAsOneBlock() {
         let t = standard(UserConfig(freePeriods: [6, 7]))
 

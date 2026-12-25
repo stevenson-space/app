@@ -9,10 +9,10 @@ import Foundation
         catalog = try BellScheduleCatalog.loadBundled()
     }
 
-    @Test func allEightTablesPresent() {
+    @Test func supportedTablesArePresent() {
         let ids = Set(catalog.all.map(\.id))
         #expect(ids == ["standard", "lateArrival", "odyssey", "activityPeriod",
-                        "pmAssembly", "earlyDismissal1", "earlyDismissal2", "summer"])
+                        "pmAssembly", "summer"])
     }
 
     @Test func standardShape() throws {
@@ -37,25 +37,6 @@ import Foundation
             let expectAB = ["standard", "activityPeriod", "pmAssembly"].contains(schedule.id)
             #expect(schedule.hasABVariants == expectAB, "\(schedule.id)")
         }
-    }
-
-    @Test func earlyDismissalRotationsRunOutOfOrder() throws {
-        let r1 = try #require(catalog.schedule(family: .earlyDismissal, rotation: .rotation1))
-        let r2 = try #require(catalog.schedule(family: .earlyDismissal, rotation: .rotation2))
-        #expect(r1.fullBlocks.map(\.id) == [.period(6), .period(2), .period(3), .period(4), .makeup])
-        #expect(r2.fullBlocks.map(\.id) == [.period(5), .period(1), .period(7), .period(8), .makeup])
-
-        // Makeup begins the second the preceding period ends (zero-length gap).
-        for schedule in [r1, r2] {
-            let fourth = schedule.fullBlocks[3]
-            let makeup = schedule.fullBlocks[4]
-            #expect(makeup.start == fourth.end)
-        }
-    }
-
-    @Test func earlyDismissalDefaultsToRotation1() throws {
-        let defaulted = try #require(catalog.schedule(family: .earlyDismissal))
-        #expect(defaulted.rotation == .rotation1)
     }
 
     @Test func odysseyStartsWithHomeroom() throws {
@@ -87,18 +68,6 @@ import Foundation
         {"schedules":[{"id":"x","family":"standard","displayName":"X",
         "fullBlocks":[{"period":"1","start":"8:30","end":"9:21"},
                       {"period":"2","start":"9:00","end":"10:13"}]}]}
-        """
-        #expect(throws: CatalogError.self) {
-            _ = try BellScheduleCatalog(data: Data(bad.utf8))
-        }
-    }
-
-    @Test func rejectsUnsupportedRotation() {
-        // Early Dismissal only defines rotations 1 and 2; rotation 3 is bad data
-        // and must fail conversion rather than silently becoming a nil rotation.
-        let bad = """
-        {"schedules":[{"id":"ed3","family":"earlyDismissal","rotation":3,"displayName":"ED",
-        "fullBlocks":[{"period":"1","start":"8:30","end":"9:21"}]}]}
         """
         #expect(throws: CatalogError.self) {
             _ = try BellScheduleCatalog(data: Data(bad.utf8))

@@ -11,7 +11,6 @@ public enum ScheduleStyle {
         case .odyssey: return .pink
         case .activityPeriod: return .teal
         case .pmAssembly: return .orange
-        case .earlyDismissal: return .red
         case .summer: return .orange
         }
     }
@@ -45,7 +44,6 @@ public enum ScheduleStyle {
         case .odyssey: return "sparkles"
         case .activityPeriod: return "person.3.fill"
         case .pmAssembly: return "megaphone.fill"
-        case .earlyDismissal: return "graduationcap.fill"
         case .summer: return "sun.max.fill"
         }
     }
@@ -59,7 +57,6 @@ public enum ScheduleStyle {
         case .homeroom: return .brown
         case .activity: return .teal
         case .assembly: return .orange
-        case .makeup: return .red
         case .summerSchool: return .orange
         }
     }
@@ -73,7 +70,6 @@ public enum ScheduleStyle {
         case .homeroom: return "house.fill"
         case .activity: return "person.3.fill"
         case .assembly: return "megaphone.fill"
-        case .makeup: return "pencil.and.list.clipboard"
         case .summerSchool: return "sun.max.fill"
         }
     }
@@ -100,7 +96,6 @@ public enum ScheduleStyle {
         case .homeroom: return "🏠"
         case .activity: return "🎯"
         case .assembly: return "📣"
-        case .makeup: return "✏️"
         case .summerSchool: return "☀️"
         case .classPeriod: return subjectEmoji(name)
         }

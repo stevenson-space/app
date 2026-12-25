@@ -10,22 +10,19 @@ import Testing
         let published = try #require(menu.menu(for: monday))
         let types: [OverrideType] = [
             .noSchool, .asynchronous,
-            .bell(family: .summer, rotation: nil),
-            .bell(family: .standard, rotation: nil),
-            .bell(family: .lateArrival, rotation: nil),
-            .bell(family: .odyssey, rotation: nil),
-            .bell(family: .activityPeriod, rotation: nil),
-            .bell(family: .pmAssembly, rotation: nil),
-            .bell(family: .earlyDismissal, rotation: .rotation1),
-            .bell(family: .earlyDismissal, rotation: .rotation2),
-            .bell(family: .earlyDismissal, rotation: nil),
+            .bell(family: .summer),
+            .bell(family: .standard),
+            .bell(family: .lateArrival),
+            .bell(family: .odyssey),
+            .bell(family: .activityPeriod),
+            .bell(family: .pmAssembly),
         ]
         for type in types {
             var inputs = TestSupport.inputs()
             inputs.overrides[monday] = DayOverride(day: monday, type: type)
             let serves: Bool
             switch type {
-            case .noSchool, .asynchronous, .bell(family: .summer, rotation: _): serves = false
+            case .noSchool, .asynchronous, .bell(family: .summer): serves = false
             case .bell: serves = true
             }
             let expected = serves ? published : nil
@@ -45,7 +42,7 @@ import Testing
         let map = try TestSupport.map(#"{"No School":["09/14/2026"]}"#)
         var inputs = TestSupport.inputs(map: map)
         #expect(LunchMenuLoader.menu(menu, for: monday, inputs: inputs) == nil)
-        inputs.overrides[monday] = DayOverride(day: monday, type: .bell(family: .standard, rotation: nil))
+        inputs.overrides[monday] = DayOverride(day: monday, type: .bell(family: .standard))
         #expect(LunchMenuLoader.menu(menu, for: monday, inputs: inputs) == menu.menu(for: monday))
         inputs.overrides[monday] = DayOverride(day: monday, type: .asynchronous)
         #expect(LunchMenuLoader.menu(menu, for: monday, inputs: inputs) == nil)
@@ -63,7 +60,7 @@ import Testing
         let menu = TestSupport.septemberLunchMenu
         for date in [day(2026, 9, 19), day(2027, 6, 1)] {
             let inputs = TestSupport.inputs(overrides: [
-                date: DayOverride(day: date, type: .bell(family: .standard, rotation: nil)),
+                date: DayOverride(day: date, type: .bell(family: .standard)),
             ])
             #expect(resolveDay(date, inputs: inputs).isSchoolDay)
             #expect(LunchMenuLoader.menu(menu, for: date, inputs: inputs) == nil)
