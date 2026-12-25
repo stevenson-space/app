@@ -13,6 +13,10 @@ struct LunchScene: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// The schedule as it was before the first choice here. Every choice starts
+    /// from it, so trying one period and going back leaves the others as they were.
+    @State private var original: UserConfig?
+
     private var placement: LunchPlacement? { model.config.lunchPlacement }
 
     var body: some View {
@@ -64,9 +68,10 @@ struct LunchScene: View {
     private var menu: String {
         let day = model.preferredLunchDay(startingAt: model.today)
         guard let item = model.lunchMenu(for: day)?.sections.first?.items.first else {
-            return "Each day’s menu is in the app too."
+            return "The lunch menus are in the app too."
         }
-        return "\(TimeDisplay.dayLabel(day, relativeTo: model.today, compact: true))’s menu is in the app too: \(item)."
+        let label = day == model.today ? "Today" : TimeDisplay.shortDayLabel(day)
+        return "The lunch menus are in the app too.\n\(label): \(item)."
     }
 
     // MARK: - The worlds
@@ -243,11 +248,18 @@ struct LunchScene: View {
             current.period = new.period
             updated = current
         }
-        if updated.otherHalf == .neighborClass, !model.config.neighborClassCanFill(updated) {
+        // Not taken any earlier: a class still being typed when Back was tapped
+        // is saved only once its scene has gone.
+        let original = original ?? model.config
+        self.original = original
+        if updated.otherHalf == .neighborClass, !original.neighborClassCanFill(updated) {
             updated.otherHalf = .free
         }
         guard updated != placement else { return }
-        model.updateConfig { $0.setLunchPlacement(updated) }
+        model.updateConfig { config in
+            config = original
+            if updated != original.lunchPlacement { config.setLunchPlacement(updated) }
+        }
     }
 
     // MARK: - Times, on the Standard schedule

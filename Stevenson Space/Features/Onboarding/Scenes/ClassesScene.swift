@@ -21,6 +21,7 @@ struct ClassesScene: View {
     /// Whether the class on show has caught light.
     @State private var isLit = false
     @FocusState private var focus: Field?
+    @AccessibilityFocusState private var isPeriodFocused: Bool
 
     var body: some View {
         let slots = ClassSlot.all(in: model.config, catalog: model.catalog)
@@ -69,7 +70,10 @@ struct ClassesScene: View {
             guard period == nil else { return }
             // Pick up at the first class without a name.
             show(slots.first { !$0.isLit(in: model.config) } ?? slots.first)
+            isPeriodFocused = true
         }
+        // The keyboard has no place over the last bell, or over Home.
+        .onChange(of: flow.isLeaving) { focus = nil }
         .onChange(of: focus) { old, new in
             if new == nil, old != nil { finishTyping(slots) }
         }
@@ -81,7 +85,7 @@ struct ClassesScene: View {
             // Light up as soon as what is being typed names a subject.
             guard focus == .name, !name.isEmpty else { return }
             try? await Task.sleep(for: .seconds(0.45))
-            guard !Task.isCancelled, ScheduleStyle.subjectEmoji(name) != ScheduleStyle.subjectEmoji(nil) else { return }
+            guard !Task.isCancelled, !flow.isLeaving, ScheduleStyle.subjectEmoji(name) != ScheduleStyle.subjectEmoji(nil) else { return }
             light(slots)
         }
     }
@@ -107,6 +111,8 @@ struct ClassesScene: View {
                 Text("\(PeriodID.ordinal(slot.period)) period · \(TimeDisplay.range(slot.start, slot.end, model.config.timeFormat))")
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.68))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isPeriodFocused)
                 if !isFree {
                     TextField("", text: $room, prompt: Text("Room").foregroundStyle(.white.opacity(0.68)))
                         .multilineTextAlignment(.center)
@@ -203,9 +209,11 @@ struct ClassesScene: View {
                     .accessibilityValue(slot.name(in: model.config) ?? (isLit ? "Free" : "No class yet"))
                     .accessibilityAddTraits(slot.period == current.period ? .isSelected : [])
                 } else {
-                    dot(Color(red: 0.94, green: 0.72, blue: 0.29), isCurrent: false)
+                    // Lunch, or a period a longer class beside it has taken up.
+                    let isLunch = number == model.config.lunch?.basePeriod
+                    dot(isLunch ? Color(red: 0.94, green: 0.72, blue: 0.29) : .white.opacity(0.28), isCurrent: false)
                         .accessibilityElement()
-                        .accessibilityLabel("\(PeriodID.ordinal(number)) period, lunch")
+                        .accessibilityLabel("\(PeriodID.ordinal(number)) period" + (isLunch ? ", lunch" : ""))
                 }
             }
         }
@@ -240,9 +248,8 @@ struct ClassesScene: View {
         guard let slot else { return }
         focus = nil
         period = slot.period
-        let saved = model.config.customization(for: .period(slot.period))
-        name = saved?.name ?? ""
-        room = saved?.room ?? ""
+        name = slot.name(in: model.config) ?? ""
+        room = model.config.customization(for: .period(slot.period))?.room ?? ""
         isLit = slot.isLit(in: model.config)
         form(isLit ? .emoji(slot.emoji(in: model.config)) : .world)
     }
@@ -255,7 +262,14 @@ struct ClassesScene: View {
         ignite(emoji, slots: slots)
     }
 
+    /// Makes the period free, or a class again when it already was.
     private func free(_ slot: ClassSlot, slots: [ClassSlot]) {
+        focus = nil
+        guard !model.config.freePeriods.contains(slot.period) else {
+            model.updateConfig { $0.freePeriods.remove(slot.period) }
+            show(slot)
+            return
+        }
         name = ""
         room = ""
         save()
@@ -278,6 +292,7 @@ struct ClassesScene: View {
     /// The keyboard has gone: whatever was typed is the answer, even nothing.
     private func finishTyping(_ slots: [ClassSlot]) {
         save()
+        guard !flow.isLeaving else { return }
         if name.nilIfBlank != nil {
             light(slots)
         } else if let period, !model.config.freePeriods.contains(period), isLit {
@@ -288,6 +303,8 @@ struct ClassesScene: View {
 
     private func save() {
         guard let period else { return }
+        // A free period keeps the class it had, for when it is one again.
+        guard name.nilIfBlank != nil || !model.config.freePeriods.contains(period) else { return }
         let key = PeriodID.period(period).storageKey
         var details = model.config.customizations[key] ?? PeriodCustomization()
         details.name = name.nilIfBlank
@@ -321,8 +338,10 @@ private struct ClassSlot: Identifiable {
         }
     }
 
+    /// What the class is called, or nil when it has no name or the period is free.
     func name(in config: UserConfig) -> String? {
-        config.customization(for: .period(period))?.name?.nilIfBlank
+        guard !config.freePeriods.contains(period) else { return nil }
+        return config.customization(for: .period(period))?.name?.nilIfBlank
     }
 
     func isLit(in config: UserConfig) -> Bool {
