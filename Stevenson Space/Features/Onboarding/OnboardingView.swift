@@ -127,6 +127,7 @@ struct OnboardingView: View {
                 withAnimation(.easeInOut(duration: 0.5)) { lightOpacity = 0 }
                 try? await Task.sleep(for: .seconds(0.5))
             }
+            flow.stage.putOut()
             navigation.finishOnboarding()
         }
     }

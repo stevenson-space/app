@@ -94,6 +94,8 @@ final class LightStage {
     private(set) var touch: CGPoint?
     /// Whether the light is sharing the screen with Home beneath it.
     private(set) var isLanding = false
+    /// Whether the light has gone, with nothing more to draw.
+    private(set) var isOut = false
     /// Draws and samples a glyph before the light forms it. Set by the renderer.
     var sampleGlyph: ((LightForm.Glyph) async -> Void)?
 
@@ -312,6 +314,11 @@ final class LightStage {
         strike()
         ringTintMix.target = dial == nil ? 0 : 1
         if dial == nil { light.target = 0 }
+    }
+
+    /// Stops the light for good, once it has faded from the screen.
+    func putOut() {
+        isOut = true
     }
 
     // MARK: - A frame

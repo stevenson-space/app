@@ -92,6 +92,9 @@ final class LightRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        // Frames that never reach the screen are never handed back, and waiting
+        // for another would hold up the main thread, and Home, for a second.
+        guard !stage.isOut else { return }
         // Gravity is measured along the phone. Held any other way than upright,
         // it pulls along the wrong axis, so the light faces front.
         let isUpright = view.window?.windowScene?.effectiveGeometry.interfaceOrientation == .portrait
