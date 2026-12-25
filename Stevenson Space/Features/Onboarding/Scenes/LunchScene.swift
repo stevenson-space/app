@@ -27,23 +27,28 @@ struct LunchScene: View {
         } words: {
             VStack(spacing: 16) {
                 if let placement {
-                    VStack(spacing: 14) {
-                        portionPicker(placement)
-                        if let remaining = placement.remainingHalf {
-                            otherHalfPicker(placement, remaining: remaining)
-                                .transition(.opacity)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .transition(.opacity)
+                    portionPicker(placement)
+                        .padding(.horizontal, 20)
+                        // Its choices move as one while the words change size.
+                        .geometryGroup()
+                        .transition(.opacity)
                 }
-                OnboardingWords(headline: "When do you eat?", size: 38, detail: detail(placement))
+                let question = question(placement)
+                OnboardingWords(headline: question, size: 38, detail: detail(placement))
+                    .id(question)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
+                if let placement, placement.remainingHalf != nil {
+                    otherHalfPicker(placement)
+                        .padding(.horizontal, 20)
+                        .geometryGroup()
+                        .transition(.opacity)
+                }
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: placement)
         } actions: {
             Button(placement == nil ? "I’m not sure yet" : "Continue") { flow.go(to: .classes) }
                 .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: placement == nil))
-                .arrives(after: 0.95)
+                .arrives(after: 0.5)
         }
         .onChange(of: placement, initial: true) { old, new in
             let half: Float? = switch new?.portion {
@@ -54,6 +59,12 @@ struct LunchScene: View {
             flow.stage.setLunch(period: new?.period, half: half)
             if old != new { flow.feel.snap() }
         }
+    }
+
+    /// Half a period for lunch leaves the other half to ask about.
+    private func question(_ placement: LunchPlacement?) -> String {
+        guard let placement, let remaining = placement.remainingHalf else { return "When do you eat?" }
+        return "And in \(placement.period)\(remaining.rawValue)?"
     }
 
     private func detail(_ placement: LunchPlacement?) -> String {
@@ -162,21 +173,16 @@ struct LunchScene: View {
 
     /// What fills the half lunch leaves. The class next door is offered only
     /// while it is there to run long.
-    private func otherHalfPicker(_ placement: LunchPlacement, remaining: Half) -> some View {
+    private func otherHalfPicker(_ placement: LunchPlacement) -> some View {
         var options: [LunchPlacement.OtherHalf] = [.free, .advisory]
         if model.config.neighborClassCanFill(placement) { options.append(.neighborClass) }
-        return VStack(spacing: 6) {
-            Text("And in \(placement.period)\(remaining.rawValue)?")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.85))
-            choices {
-                ForEach(options, id: \.self) { option in
-                    let words = words(for: option, placement: placement)
-                    choice(words.title, detail: words.detail, isSelected: placement.otherHalf == option) {
-                        var updated = placement
-                        updated.otherHalf = option
-                        save(updated)
-                    }
+        return choices {
+            ForEach(options, id: \.self) { option in
+                let words = words(for: option, placement: placement)
+                choice(words.title, detail: words.detail, isSelected: placement.otherHalf == option) {
+                    var updated = placement
+                    updated.otherHalf = option
+                    save(updated)
                 }
             }
         }
@@ -217,7 +223,7 @@ struct LunchScene: View {
         case .advisory: ("Advisory", "Freshmen")
         case .neighborClass:
             ("\(PeriodID.ordinal(placement.neighborPeriod ?? placement.period)) period",
-             placement.portion == .b ? "Runs long" : "Starts early")
+             placement.portion == .b ? "Keeps going" : "Starts early")
         }
     }
 
