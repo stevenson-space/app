@@ -9,10 +9,18 @@ struct StudentIDScene: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isTouched = false
+    @State private var isScanned = false
 
     var body: some View {
-        OnboardingPage(height: 0.72, stageTouch: { point, _ in if point != nil { isTouched = true } }) { _ in
-            Color.clear
+        OnboardingPage(height: 0.72, stageTouch: { point, _ in if point != nil { isTouched = true } }) { metrics in
+            // So the tick isn't taken for an ID already added.
+            Text("Scanned")
+                .font(.title3.weight(.medium))
+                .foregroundStyle(.white)
+                .opacity(isScanned ? 1 : 0)
+                .offset(y: isScanned ? 0 : 8)
+                .position(metrics.point(0, -0.24))
+                .accessibilityHidden(true)
         } words: {
             OnboardingWords(headline: "Your ID,\non your phone.",
                             detail: "Add it once from Infinite Campus,\nthen scan your phone, not your card.")
@@ -39,7 +47,7 @@ struct StudentIDScene: View {
         }
         .task(id: isTouched) {
             guard !isTouched, !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(2.7))
+            try? await Task.sleep(for: .seconds(2.2))
             await showTick()
         }
     }
@@ -49,7 +57,9 @@ struct StudentIDScene: View {
         guard !Task.isCancelled, flow.scene == .studentID, flow.drag == 0 else { return }
         flow.stage.show(.tick, over: 0.6)
         flow.feel.snap()
-        try? await Task.sleep(for: .seconds(1.5))
+        withAnimation(.smooth(duration: 0.4).delay(0.25)) { isScanned = true }
+        try? await Task.sleep(for: .seconds(1.6))
+        withAnimation(.easeOut(duration: 0.2)) { isScanned = false }
         guard flow.scene == .studentID, flow.drag == 0 else { return }
         flow.stage.show(.code, over: 0.8)
     }
