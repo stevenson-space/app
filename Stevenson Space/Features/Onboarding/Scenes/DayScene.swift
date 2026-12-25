@@ -215,7 +215,7 @@ struct DayScene: View {
                 pick(nil)
             }
         }
-        while !Task.isCancelled, !isTouched {
+        while !Task.isCancelled, !isTouched, flow.scene == .day {
             let progress = Date.now.timeIntervalSince(start) / time
             guard progress < 1 else { return }
             let x = Self.reach.lowerBound + (Self.reach.upperBound - Self.reach.lowerBound) * progress * progress * (3 - 2 * progress)

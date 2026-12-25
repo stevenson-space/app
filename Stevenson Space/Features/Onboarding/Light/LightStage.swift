@@ -118,6 +118,7 @@ final class LightStage {
         var next: (picture: Picture, duration: Double)?
 
         mutating func show(_ picture: Picture, over duration: Double) {
+            let wasHeld = isHeld
             isHeld = false
             if progress >= 1 {
                 next = nil
@@ -130,6 +131,8 @@ final class LightStage {
             } else if picture == from {
                 (goal, next) = (0, nil)
             } else {
+                // One that was only being dragged goes back the way it came.
+                if wasHeld { goal = 0 }
                 next = (picture, duration)
             }
         }
@@ -250,6 +253,7 @@ final class LightStage {
     /// Only a settled light can be dragged.
     func drag(to form: LightForm, progress: Double) {
         if self.form.progress >= 1, self.form.to != form {
+            if form == .code { scanPhase = .pi }
             requested = form
             self.form.show(form, over: 0.9)
         }
@@ -362,7 +366,7 @@ final class LightStage {
         }
         // The beam sweeps by itself until a finger takes it, then carries on
         // from there, the way the finger was going.
-        if let touch, form.to == .code, unit.value > 0 {
+        if let touch, form.to == .code, form.progress > 0.5, unit.value > 0 {
             let height = min(max((centerY.value - touch.y) / unit.value, -0.19), 0.19)
             let phase = acos(min(max(-height / 0.17, -1), 1))
             if height != scan.target { scanPhase = height > scan.target ? phase : -phase }
@@ -418,7 +422,7 @@ final class LightStage {
         let chosen = lunch.map { Float(max($0.value, 0)) }
         uniforms.lunch = SIMD4(chosen[0], chosen[1], chosen[2], Float(max(split.value, 0)))
         uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), Float(since(alertedAt) ?? -1),
-                                   Float(since(swungAt) ?? 0))
+                                   Float(time - (swungAt ?? 0)))
         uniforms.touch = SIMD4(Float(touchPoint.x * scale), Float(touchPoint.y * scale), Float(max(push.value, 0)),
                                Float(max(unitPixels * 0.17, 1)))
         let dark = darkBelow.value * scale

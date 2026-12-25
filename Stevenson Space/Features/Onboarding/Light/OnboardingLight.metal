@@ -384,7 +384,7 @@ static Mote glyph(Seed m, constant Uniforms &u, const device GlyphPoint *points,
         o.p = float3(at * .62, (m.c - .5) * .05);
         o.p.xy += float2(cos(way), sin(way)) * (.003 + .055 * stray * (.6 + .4 * sin(t * 1.7 + m.c * TAU)));
         float hot = mix(.18 + .45 * flow, .74, edge) + .12 * (m.b - .5);
-        o.c = color.r > .5 ? gold(hot) : leaf(hot);
+        o.c = color.r > .1 ? gold(hot) : leaf(hot);   // a tick has no red in it
         o.light = mix(.16 + .42 * flow, .78, edge) * (1. - .5 * stray);
         o.size = 1.35;
     } else {
