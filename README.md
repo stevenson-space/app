@@ -66,27 +66,44 @@ components — never `+24h` arithmetic (DST-safe).
 
 ## First-run onboarding
 
-A new install opens on one screen with Home's own countdown already running:
-the present moment before and during school, and a moment of the next school
-day when school is out. **Set Up My Schedule** leads to three short steps;
-**Skip for Now** goes straight to Home. The app works with no setup at all (the
-bell tables are bundled), so every step only personalizes and every step can be
-skipped.
+A new install opens on the last three seconds before a bell. The bell strikes,
+and the same light becomes every scene that follows until it lands on Home as
+the real countdown dial. Three scenes show what the app does, then three make
+it the student's own. The app works with no setup at all (the bell tables are
+bundled), so every answer only personalizes: **Skip** jumps to set-up from the
+first frame, and **Finish Later** goes to Home from there.
 
-1. **Lunch** — which of 4th, 5th or 6th, how much of it, and what the other
-   half is. The answer is one `LunchPlacement` (ScheduleKit), previewed as the
-   cards Home will show and saved on Continue.
-2. **Classes** — a name and a room typed into each card of the standard day.
-   The ⋯ button opens the same editor My Schedule uses.
-3. **Alerts, the student ID and widgets** — two notification switches with
-   their times, a pointer to the ID tab, and a screenshot of the real School
-   Schedule widget (`WidgetPreview` in the asset catalog) over numbered steps
-   to add it from the Home Screen or Lock Screen, folded away until opened.
+1. **The countdown** — the present moment during school, or a moment of the
+   next school day when school is out.
+2. **The day** — a bell schedule as curtains of light, one per period. Drag
+   across it to read each period's times; tap another schedule to see it move.
+3. **The ID** — an invented barcode that a finger can scan, and an offer to
+   open the ID tab at the end.
+4. **Lunch** — tap the world for 4th, 5th or 6th, then how much of it is lunch
+   and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
+   saved as it is chosen.
+5. **Classes** — tap a subject or type a name, and the light forms its emoji.
+   Rooms are optional, and any class can wait.
+6. **The Lock Screen** — a class of the student's own counting down as an
+   alert drops in, and the choice to turn alerts on.
 
 It never asks for an account, a name, an email, or a location. Notification
-permission is requested only when a student turns an alert on, and the student
-ID is left to its own tab because it needs a screenshot nobody has to hand.
-Settings → About → **Guided Setup** runs the steps again.
+permission is requested only when a student taps **Turn on alerts**, and the
+student ID is left to its own tab because it needs a screenshot nobody has to
+hand. Settings → About → **Guided Setup** plays it all again.
+
+The light is one Metal view (`Features/Onboarding/Light/`) that stays up behind
+the scenes. `LightStage` decides what it should be and moves it there on its own
+clock; `OnboardingLight.metal` computes every mote's place from its number, so
+nothing is stored between frames; `LightRenderer` draws it, with half the motes
+in Low Power Mode or when the phone is hot. Labels laid over the light use the
+same coordinates as the shader, so a formation that moves there has to move in
+its scene too. With Reduce Motion on the pictures hold still and cross-fade, and
+the opening countdown is skipped, as it is for VoiceOver.
+
+`OnboardingFeel` plays the haptics and a synthesized bell. The bell obeys the
+silent switch and mixes with other audio; `playsSound` there turns it off for
+good without touching the haptics.
 
 Onboarding stands in for the tabs in `RootView` rather than covering them; the
 screens are in `Stevenson Space/Features/Onboarding/`. Whether it is still owed
@@ -96,7 +113,7 @@ schedule data predates onboarding and is marked complete without seeing it, and
 a new one is marked as waiting before its first sync can make it look used. A
 widget link, a shortcut, or Siri asking for a screen hides onboarding for that
 session without completing it. A student ID survives a reinstall in the
-Keychain; onboarding still runs and says the ID is already saved.
+Keychain; onboarding still runs, without the offer to add one.
 
 **Testing a fresh install in the Simulator:** deleting the app is not enough.
 The Simulator keeps the App Group container, the Keychain, and the notification
@@ -238,6 +255,8 @@ deadline. Future timestamps cannot suppress a reminder after a clock correction.
 - Logic tests (fast, no simulator): `swift test --package-path Packages/ScheduleKit`
   and `swift test --package-path Packages/StudentIDKit`
 - App build: `xcodebuild -scheme "Stevenson Space" -destination 'generic/platform=iOS Simulator' build`
+  Onboarding's shader needs Xcode's Metal Toolchain, a separate download:
+  `xcodebuild -downloadComponent MetalToolchain`.
 - **Time travel**: DEBUG builds have a Developer section in Settings — jump the
   app clock to any instant or use one-tap scenarios (Late Arrival, async
   days, breaks…). A purple banner shows whenever the clock is shifted.
