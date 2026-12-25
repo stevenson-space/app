@@ -42,6 +42,9 @@ struct LunchScene: View {
                         .padding(.horizontal, 20)
                         .geometryGroup()
                         .transition(.opacity)
+                        // Read straight after its question, as the headline is read first.
+                        .accessibilityElement(children: .contain)
+                        .accessibilitySortPriority(1)
                 }
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: placement)
@@ -64,7 +67,7 @@ struct LunchScene: View {
     /// Half a period for lunch leaves the other half to ask about.
     private func question(_ placement: LunchPlacement?) -> String {
         guard let placement, let remaining = placement.remainingHalf else { return "When do you eat?" }
-        return "And in \(placement.period)\(remaining.rawValue)?"
+        return "What do you do in \(placement.period)\(remaining.rawValue)?"
     }
 
     private func detail(_ placement: LunchPlacement?) -> String {
@@ -134,6 +137,11 @@ struct LunchScene: View {
         return aside * 0.89
     }
 
+    /// One label goes before the other comes, so they never show through each other.
+    private static let takesTurns = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.12)),
+        removal: .opacity.animation(.easeOut(duration: 0.12)))
+
     @ViewBuilder
     private func label(for period: Int, isChosen: Bool, portion: HalfChoice?, unit: CGFloat) -> some View {
         if isChosen, let portion, portion != .full {
@@ -146,11 +154,13 @@ struct LunchScene: View {
             .font(.system(size: unit * 0.10, weight: .semibold, design: .rounded))
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.6), radius: 6)
+            .transition(Self.takesTurns)
         } else {
             Text(String(period))
                 .font(.system(size: unit * (isChosen ? 0.17 : 0.10), weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
                 .shadow(color: .black.opacity(0.6), radius: 6)
+                .transition(Self.takesTurns)
         }
     }
 

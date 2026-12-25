@@ -27,7 +27,7 @@ struct GlanceScene: View {
         } words: {
             VStack(spacing: 18) {
                 OnboardingWords(headline: "One glance,\nand you know.",
-                                detail: "Add the widget to your Lock Screen,\nor let an alert find you first.")
+                                detail: "A widget for your Lock Screen,\nand an alert before the bell.")
                 if !alertsAreOn, !model.notificationAuthDenied {
                     alertChoices
                         .arrives(after: 0.85)
