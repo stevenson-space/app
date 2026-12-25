@@ -18,6 +18,8 @@ struct DayScene: View {
     @State private var isTouched = false
 
     private var blocks: [Block] { model.catalog.schedule(family: family)?.fullBlocks ?? [] }
+    /// The block picked out, which a schedule with fewer of them may not have.
+    private var pickedBlock: Block? { picked.flatMap { blocks.indices.contains($0) ? blocks[$0] : nil } }
 
     var body: some View {
         OnboardingPage(height: Self.height, stageTouch: touch) { metrics in
@@ -37,7 +39,7 @@ struct DayScene: View {
             .arrives(after: 0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name(of: family)) bell schedule")
-            .accessibilityValue(picked.map { "\(title(of: blocks[$0])), \(times(of: blocks[$0]))" } ?? firstBell)
+            .accessibilityValue(pickedBlock.map { "\(title(of: $0)), \(times(of: $0))" } ?? firstBell)
             .accessibilityAdjustableAction { direction in
                 let next = picked.map { direction == .increment ? $0 + 1 : $0 - 1 } ?? 0
                 pick(min(max(next, 0), blocks.count - 1))
@@ -76,9 +78,9 @@ struct DayScene: View {
     /// The schedule on show, or the period under the finger.
     private var reading: some View {
         VStack(spacing: 3) {
-            Text(picked.map { title(of: blocks[$0]) } ?? name(of: family))
+            Text(pickedBlock.map(title) ?? name(of: family))
                 .font(.title2.weight(.semibold))
-            Text(picked.map { times(of: blocks[$0]) } ?? firstBell)
+            Text(pickedBlock.map(times) ?? firstBell)
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.7))
