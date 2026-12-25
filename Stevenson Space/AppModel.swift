@@ -560,16 +560,19 @@ final class AppModel {
             updatePrefs { $0[keyPath: feature] = false }
             return
         }
-        Task {
-            let granted = await NotificationScheduler.shared.ensureAuthorization()
-            if granted {
-                notificationAuthDenied = false
-                updatePrefs { $0[keyPath: feature] = true }
-            } else {
-                notificationAuthDenied = true
-                updatePrefs { $0[keyPath: feature] = false }
-            }
+        Task { await enableNotificationFeatures([feature]) }
+    }
+
+    /// Asks for permission if it has never been asked for, then turns the
+    /// features on, or off if it was refused. Returns whether they are on.
+    @discardableResult
+    func enableNotificationFeatures(_ features: [WritableKeyPath<NotificationPrefs, Bool>]) async -> Bool {
+        let granted = await NotificationScheduler.shared.ensureAuthorization()
+        notificationAuthDenied = !granted
+        updatePrefs { prefs in
+            for feature in features { prefs[keyPath: feature] = granted }
         }
+        return granted
     }
 
     /// A fixed reference Monday run on `family` with the student's own classes,

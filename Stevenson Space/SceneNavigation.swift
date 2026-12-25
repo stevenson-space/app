@@ -46,8 +46,15 @@ final class SceneNavigation {
     /// Onboarding stands in for the tabs rather than covering them, so a
     /// request for the ID scanner never has to present over another cover.
     var isOnboardingPresented: Bool {
-        isReplayingOnboarding || (model.needsOnboarding == true && !onboardingGaveWay)
+        isReplayingOnboarding || isOnboardingLanding || (model.needsOnboarding == true && !onboardingGaveWay)
     }
+
+    /// Whether onboarding is playing its last bell, over the tabs it is about
+    /// to give way to. The tabs are otherwise out of the way while it is up.
+    private(set) var isOnboardingLanding = false
+    /// Where Home's dial is, in the window, for the last bell to land on. Nil
+    /// when Home has none to show, as on a day off.
+    @ObservationIgnored var homeDialFrame: CGRect?
 
     /// A first launch can't tell a new install from one already in use until
     /// its saved data can be read, a moment after the first frame. Neither
@@ -61,19 +68,24 @@ final class SceneNavigation {
         isReplayingOnboarding = true
     }
 
-    /// Ends onboarding, finished or skipped. A first run lands on Home unless
-    /// the student asked for another tab; a replay returns to where it began.
-    func finishOnboarding(opening tab: RootTab? = nil) {
-        let isFirstRun = model.needsOnboarding == true
+    /// Puts the tabs up under onboarding for its last bell. Onboarding counts
+    /// as done from here, whatever happens to the animation.
+    func beginLanding(on tab: RootTab) {
+        homeDialFrame = nil
         model.completeOnboarding()
         isReplayingOnboarding = false
-        if let tab = tab ?? (isFirstRun ? .home : nil) {
-            selectedTab = tab
-        }
+        selectedTab = tab
+        isOnboardingLanding = true
+    }
+
+    /// Takes onboarding down, once its light has landed.
+    func finishOnboarding() {
+        isOnboardingLanding = false
     }
 
     private func yieldOnboarding() {
         isReplayingOnboarding = false
+        isOnboardingLanding = false
         onboardingGaveWay = true
     }
 

@@ -1,0 +1,430 @@
+import SwiftUI
+import simd
+
+/// What the light can form.
+nonisolated enum LightForm: Hashable, Sendable {
+    /// Scattered through the room.
+    case dust
+    /// Gathered to one bright grain, ready to be struck.
+    case point
+    case digit(String)
+    case ring, day, code, lunch, world
+    case emoji(String)
+    case phone
+
+    /// Matches `Form` in OnboardingLight.metal.
+    var index: Float {
+        switch self {
+        case .dust: 0
+        case .point: 1
+        case .digit: 2
+        case .ring: 3
+        case .day: 4
+        case .code: 5
+        case .lunch: 6
+        case .world: 7
+        case .emoji: 8
+        case .phone: 9
+        }
+    }
+
+    /// What has to be drawn and sampled before the light can take this form.
+    var glyph: Glyph? {
+        switch self {
+        case .digit(let text): Glyph(text: text, isEmoji: false)
+        case .emoji(let text): Glyph(text: text, isEmoji: true)
+        default: nil
+        }
+    }
+
+    struct Glyph: Hashable {
+        let text: String
+        let isEmoji: Bool
+    }
+
+    /// How far the camera swings round it. The flat ones read best face on.
+    fileprivate var sway: (yaw: Double, pitch: Double) {
+        switch self {
+        case .day: (0.35, 0.6)
+        case .phone: (0.45, 0.4)
+        // Its numbers are laid over the light, and have to stay on it.
+        case .lunch: (0.1, 0.12)
+        case .digit, .point: (0.5, 0.5)
+        default: (1, 1)
+        }
+    }
+}
+
+/// One bell schedule as the day's curtains of light.
+struct LightDay: Equatable {
+    /// Each period's start and end, in stage units, and how tall it stands.
+    var segments: [SIMD4<Float>]
+    var color: SIMD3<Float>
+}
+
+/// Mirrors `Uniforms` in OnboardingLight.metal, which says what each is.
+struct LightUniforms {
+    var view = SIMD4<Float>()
+    var stage = SIMD4<Float>()
+    var camera = SIMD4<Float>()
+    var morph = SIMD4<Float>()
+    var ring = SIMD4<Float>()
+    var ringTint = SIMD4<Float>()
+    var day = SIMD4<Float>()
+    var dayFrom = SIMD4<Float>()
+    var dayTo = SIMD4<Float>()
+    var code = SIMD4<Float>()
+    var lunch = SIMD4<Float>()
+    var lunchHalf = SIMD4<Float>()
+    var touch = SIMD4<Float>()
+    var fade = SIMD4<Float>()
+    var bars = SIMD4<UInt32>()
+}
+
+/// Directs the light. Scenes say what it should be; the stage works out how it
+/// gets there, one frame at a time, on its own clock, so a morph can be hurried,
+/// dragged back and forth, or sent somewhere else part-way.
+final class LightStage {
+    /// Stage units to the edge of the ring, for placing it on Home's dial.
+    static let ringRadius = 0.285
+
+    /// Reduce Motion: still pictures that cross-fade.
+    var isStill = false
+    /// Where the finger is, in the light's own coordinates.
+    private(set) var touch: CGPoint?
+    /// Whether the light is sharing the screen with Home beneath it.
+    private(set) var isLanding = false
+    /// Draws and samples a glyph before the light forms it. Set by the renderer.
+    var sampleGlyph: ((LightForm.Glyph) async -> Void)?
+
+    // MARK: Pictures
+
+    /// A change from one picture to another, 0 to 1. A new one that arrives
+    /// part-way waits for this one to hurry up and finish.
+    private struct Morph<Picture: Equatable> {
+        var from: Picture
+        var to: Picture
+        var progress = 1.0
+        var goal = 1.0
+        var duration = 1.0
+        var isHeld = false
+        var next: (picture: Picture, duration: Double)?
+
+        /// The picture being headed for.
+        var destination: Picture { next?.picture ?? (goal == 0 ? from : to) }
+
+        mutating func show(_ picture: Picture, over duration: Double) {
+            isHeld = false
+            if progress >= 1 {
+                next = nil
+                goal = 1
+                guard picture != to else { return }
+                (from, to, progress) = (to, picture, 0)
+                self.duration = duration
+            } else if picture == to {
+                (goal, next) = (1, nil)
+            } else if picture == from {
+                (goal, next) = (0, nil)
+            } else {
+                next = (picture, duration)
+            }
+        }
+
+        mutating func cut(to picture: Picture) {
+            self = Morph(from: picture, to: picture)
+        }
+
+        mutating func advance(by delta: Double) {
+            guard !isHeld, progress < 1 else { return }
+            let pace = delta / max(next == nil ? duration : min(duration, 0.35), 0.001)
+                // Quick off the mark, so a tap is answered at once.
+                * (0.55 + 1.35 * (goal == 1 ? 1 - progress : progress))
+            progress = goal == 1 ? min(progress + pace, 1) : max(progress - pace, 0)
+            if progress == 0, goal == 0 { to = from }
+            guard progress >= 1 || to == from else { return }
+            (from, progress, goal) = (to, 1, 1)
+            if let next {
+                self.next = nil
+                show(next.picture, over: next.duration)
+            }
+        }
+    }
+
+    /// A number that follows its target on a spring.
+    private struct Sprung {
+        var value: Double
+        var target: Double
+        var velocity = 0.0
+        var spring: Spring
+
+        init(_ value: Double, duration: Double, bounce: Double = 0) {
+            self.value = value
+            target = value
+            spring = Spring(duration: duration, bounce: bounce)
+        }
+
+        mutating func snap(to target: Double) {
+            (value, self.target, velocity) = (target, target, 0)
+        }
+
+        mutating func advance(by delta: Double) {
+            spring.update(value: &value, velocity: &velocity, target: target, deltaTime: delta)
+        }
+    }
+
+    private var requested = LightForm.dust
+    private var form = Morph(from: LightForm.dust, to: .dust)
+    private var day = Morph(from: LightDay(segments: [.zero], color: .one), to: LightDay(segments: [.zero], color: .one))
+
+    private var time = 0.0
+    private var lastFrame: CFTimeInterval?
+    private var struckAt: Double?
+    private var litAt: Double?
+    private var alertedAt: Double?
+
+    private var centerX = Sprung(0, duration: 0.7)
+    private var centerY = Sprung(0, duration: 0.7)
+    private var unit = Sprung(0, duration: 0.7)
+    private var darkBelow = Sprung(0, duration: 0.7)
+    private var hasFrame = false
+
+    private var light = Sprung(1, duration: 0.6)
+    private var stars = Sprung(1, duration: 0.9)
+    private var darkness = Sprung(1, duration: 0.6)
+    private var ringTintMix = Sprung(0, duration: 0.9)
+    private var ringTint = SIMD3<Float>(repeating: 1)
+    private var ringProgress = Sprung(0, duration: 1.6)
+    private var ringSpan: (start: Date, end: Date)?
+    private var focus = Sprung(0, duration: 0.25)
+    private var picked = Sprung(0, duration: 0.35)
+    private var scan = Sprung(0, duration: 0.3)
+    private var lunch = [Sprung](repeating: Sprung(0, duration: 0.9, bounce: 0.12), count: 3)
+    private var split = Sprung(0, duration: 0.7, bounce: 0.2)
+    private var litHalf: Float = 0
+    private var touchPoint = CGPoint.zero
+    private var push = Sprung(0, duration: 0.45)
+    private var tilt = SIMD2<Double>()
+
+    // MARK: - Direction
+
+    /// Where the light should stand, in the light view's points.
+    func place(in rect: CGRect, unit: CGFloat, darkBelow: CGFloat?) {
+        guard rect.width > 0, rect.height > 0, !isLanding else { return }
+        centerX.target = rect.midX
+        centerY.target = rect.midY
+        self.unit.target = unit
+        darkness.target = darkBelow == nil ? 0 : 1
+        if let darkBelow { self.darkBelow.target = darkBelow }
+        if !hasFrame || isStill {
+            hasFrame = true
+            for path in [\LightStage.centerX, \.centerY, \.unit, \.darkBelow, \.darkness] {
+                self[keyPath: path].snap(to: self[keyPath: path].target)
+            }
+        }
+    }
+
+    func show(_ form: LightForm, over duration: Double = 1.15) {
+        requested = form
+        guard let glyph = form.glyph, let sampleGlyph else {
+            self.form.show(form, over: isStill ? 0.5 : duration)
+            return
+        }
+        Task {
+            await sampleGlyph(glyph)
+            // Something else may have been asked for while it was being drawn.
+            guard requested == form else { return }
+            self.form.show(form, over: isStill ? 0.5 : duration)
+        }
+    }
+
+    /// Holds the light part-way to another form, as a finger drags it there.
+    /// Only a settled light can be dragged.
+    func drag(to form: LightForm, progress: Double) {
+        if self.form.progress >= 1, self.form.to != form {
+            requested = form
+            self.form.show(form, over: 0.9)
+        }
+        guard self.form.to == form, self.form.next == nil else { return }
+        self.form.isHeld = true
+        self.form.progress = min(max(progress, 0.001), 0.999)
+    }
+
+    /// Rings the bell: whatever the light was gathered to bursts into the ring.
+    func strike() {
+        requested = .ring
+        form.cut(to: .ring)
+        struckAt = isStill ? nil : time
+        ringProgress.snap(to: 0)
+    }
+
+    /// The stretch of time the ring is counting down.
+    func setRing(from start: Date, to end: Date) {
+        ringSpan = (start, end)
+    }
+
+    func show(_ day: LightDay) {
+        self.day.show(day, over: isStill ? 0.4 : 1.0)
+    }
+
+    /// Picks out one period of the day.
+    func pick(segment: Int?) {
+        if let segment {
+            if picked.target == 0 { focus.snap(to: Double(segment)) }
+            focus.target = Double(segment)
+        }
+        picked.target = segment == nil ? 0 : 1
+    }
+
+    /// Which of 4th, 5th and 6th is lunch, and which half of it: -1 for A, 1
+    /// for B, nil for all of it.
+    func setLunch(period: Int?, half: Float?) {
+        for index in lunch.indices { lunch[index].target = period == index + 4 ? 1 : 0 }
+        if let half { litHalf = half }
+        split.target = half == nil ? 0 : 1
+    }
+
+    /// Sends out the wave of a class lighting up.
+    func ignite() {
+        if !isStill { litAt = time }
+    }
+
+    /// Ripples the light round the phone, as an alert drops in.
+    func alert() {
+        if !isStill { alertedAt = time }
+    }
+
+    func setTouch(_ point: CGPoint?) {
+        touch = point
+        if let point { touchPoint = point }
+        push.target = point == nil || isStill ? 0 : 1
+    }
+
+    /// Strikes the bell for the last time, on Home's own dial when it has one,
+    /// and lets its wave clear the dark from over Home.
+    func land(on dial: CGRect?, tint: SIMD3<Float>) {
+        isLanding = true
+        darkness.target = 0
+        stars.target = 0
+        setTouch(nil)
+        if let dial {
+            centerX.snap(to: dial.midX)
+            centerY.snap(to: dial.midY)
+            unit.snap(to: dial.width / 2 / Self.ringRadius)
+            ringTint = tint
+        }
+        strike()
+        ringTintMix.target = dial == nil ? 0 : 1
+        if dial == nil { light.target = 0 }
+    }
+
+    // MARK: - A frame
+
+    /// Tilt from Core Motion, -1 to 1, or nil where there is none.
+    func advance(to now: CFTimeInterval, tilt newTilt: SIMD2<Double>?) {
+        let delta = min(max(now - (lastFrame ?? now), 0), 0.05)
+        lastFrame = now
+        time += delta
+
+        form.advance(by: delta)
+        day.advance(by: delta)
+
+        if let ringSpan {
+            let total = max(ringSpan.end.timeIntervalSince(ringSpan.start), 1)
+            ringProgress.target = min(max(Date().timeIntervalSince(ringSpan.start) / total, 0), 1)
+        }
+        // The beam sweeps by itself until a finger takes it.
+        if let touch, form.to == .code, unit.value > 0 {
+            scan.target = min(max((centerY.value - touch.y) / unit.value, -0.19), 0.19)
+        } else {
+            scan.target = isStill ? -0.04 : -0.17 * cos(time * 1.3)
+        }
+        for path in Self.springs { self[keyPath: path].advance(by: delta) }
+        for index in lunch.indices { lunch[index].advance(by: delta) }
+        if let newTilt { tilt += (newTilt - tilt) * min(delta * 6, 1) }
+    }
+
+    private static let springs: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
+        \.centerX, \.centerY, \.unit, \.darkBelow, \.light, \.stars, \.darkness, \.ringTintMix,
+        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.push,
+    ]
+
+    var fromGlyph: LightForm.Glyph? { form.from.glyph }
+    var toGlyph: LightForm.Glyph? { form.to.glyph }
+
+    /// Twelve segments for the day it was, then twelve for the day it will be.
+    var segments: [SIMD4<Float>] {
+        [day.from, day.to].flatMap { day in
+            (0..<12).map { day.segments.indices.contains($0) ? day.segments[$0] : .zero }
+        }
+    }
+
+    func uniforms(size: CGSize, scale: Double, motes: Int, brightness: Double) -> LightUniforms {
+        // Still pictures show the same instant every time.
+        let clock = isStill ? 4 : time
+        let progress = form.progress
+        let sway = (yaw: form.from.sway.yaw + (form.to.sway.yaw - form.from.sway.yaw) * progress,
+                    pitch: form.from.sway.pitch + (form.to.sway.pitch - form.from.sway.pitch) * progress)
+        // Home's dial is flat, so the ring turns to face it.
+        let swing = isLanding ? 1 - ringTintMix.value : 1
+        let yaw = (isStill ? 0.10 : 0.26 * sin(time * 0.62 + 0.4) + 0.30 * tilt.x) * sway.yaw * swing
+        let pitch = (isStill ? 0.05 : 0.13 * cos(time * 0.5) + 0.22 * tilt.y) * sway.pitch * swing
+        let unitPixels = unit.value * scale
+
+        var uniforms = LightUniforms()
+        uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
+        uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, Float(motes))
+        uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
+        uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
+                              Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))
+        uniforms.ringTint = SIMD4(ringTint, 0)
+        uniforms.day = SIMD4(Float(day.from.segments.count), Float(day.to.segments.count), Float(day.progress), Float(focus.value))
+        uniforms.dayFrom = SIMD4(day.from.color, Float(min(max(picked.value, 0), 1)))
+        uniforms.dayTo = SIMD4(day.to.color, 0)
+        uniforms.code.x = Float(scan.value)
+        let chosen = lunch.map { Float(max($0.value, 0)) }
+        uniforms.lunch = SIMD4(chosen[0], chosen[1], chosen[2], Float(max(split.value, 0)))
+        uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), Float(since(alertedAt) ?? -1), 0)
+        uniforms.touch = SIMD4(Float(touchPoint.x * scale), Float(touchPoint.y * scale), Float(max(push.value, 0)),
+                               Float(max(unitPixels * 0.17, 1)))
+        let dark = darkBelow.value * scale
+        uniforms.fade = SIMD4(Float(dark - 0.10 * unitPixels), Float(dark + 0.16 * unitPixels),
+                              Float(min(max(darkness.value, 0), 1)), Float(revealRadius(size: size, scale: scale)))
+        uniforms.bars = Self.bars
+        return uniforms
+    }
+
+    private func since(_ moment: Double?) -> Double? {
+        moment.map { time - $0 }
+    }
+
+    /// How far the last bell's wave has cleared the dark, in pixels.
+    private func revealRadius(size: CGSize, scale: Double) -> Double {
+        guard isLanding, let since = since(struckAt) else { return -1 }
+        let x = max(centerX.value, size.width / scale - centerX.value)
+        let y = max(centerY.value, size.height / scale - centerY.value)
+        let reach = hypot(x, y) + 0.3 * unit.value
+        return reach * pow(min(since / 1.25, 1), 1.7) * scale
+    }
+
+    /// Bars and gaps one or two modules wide. Made up: it encodes nothing.
+    private static let bars: SIMD4<UInt32> = {
+        var bars = SIMD4<UInt32>()
+        var state = 41
+        func next() -> Int {
+            state = state * 16807 % 2_147_483_647
+            return state
+        }
+        var module = 0
+        while module < 95 {
+            var roll = next()
+            for _ in 0..<(1 + (roll % 5 > 2 ? 1 : 0) + (roll % 11 > 8 ? 1 : 0)) where module < 95 {
+                bars[module / 32] |= 1 << UInt32(module % 32)
+                module += 1
+            }
+            roll = next()
+            module += 1 + (roll % 5 > 2 ? 1 : 0)
+        }
+        return bars
+    }()
+}

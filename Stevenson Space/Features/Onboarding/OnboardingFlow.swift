@@ -1,0 +1,86 @@
+import ScheduleKit
+import SwiftUI
+
+/// The scenes, in order: three that show what the app does, then three that
+/// make it the student's own.
+enum OnboardingScene: Int, CaseIterable {
+    case ring, day, studentID, lunch, classes, glance
+
+    var isSetup: Bool { rawValue >= Self.lunch.rawValue }
+    var next: Self? { Self(rawValue: rawValue + 1) }
+    var previous: Self? { Self(rawValue: rawValue - 1) }
+}
+
+/// Where the student is in onboarding, and the light and feel every scene shares.
+@Observable
+final class OnboardingFlow {
+    private(set) var scene = OnboardingScene.ring
+    /// Whether the first bell has rung. Until then there is only the light.
+    private(set) var isOpen = false
+    /// Set once the last bell is on its way, so nothing can be tapped twice.
+    var isLeaving = false
+    /// Whether to end on the ID tab, for a student who asked to add theirs.
+    var opensStudentID = false
+    /// How far a finger has dragged toward a neighbouring scene, -1 to 1.
+    private(set) var drag = 0.0
+    /// Whether the last scene was dragged away, so it has already faded out.
+    private(set) var wasDragged = false
+    /// What the light forms for the class being named.
+    var classForm = LightForm.world
+
+    @ObservationIgnored let stage = LightStage()
+    @ObservationIgnored let feel = OnboardingFeel()
+
+    func open() {
+        guard !isOpen else { return }
+        stage.strike()
+        feel.strike()
+        isOpen = true
+    }
+
+    func go(to scene: OnboardingScene) {
+        guard !isLeaving else { return }
+        isOpen = true
+        stage.show(form(of: scene))
+        if self.scene != scene { feel.tick() }
+        self.scene = scene
+        wasDragged = drag != 0
+        drag = 0
+    }
+
+    private func form(of scene: OnboardingScene) -> LightForm {
+        switch scene {
+        case .ring: .ring
+        case .day: .day
+        case .studentID: .code
+        case .lunch: .lunch
+        case .classes: classForm
+        case .glance: .phone
+        }
+    }
+
+    // MARK: - Swiping between scenes
+
+    func drag(by fraction: Double) {
+        guard isOpen, !isLeaving, let neighbor = neighbor(toward: fraction) else {
+            drag = 0
+            return
+        }
+        drag = min(max(fraction, -1), 1)
+        stage.drag(to: form(of: neighbor), progress: abs(drag))
+    }
+
+    func endDrag(predicted: Double) {
+        guard drag != 0 else { return }
+        if abs(predicted) > 0.4, predicted.sign == drag.sign, let neighbor = neighbor(toward: drag) {
+            go(to: neighbor)
+        } else {
+            stage.show(form(of: scene))
+            withAnimation(.smooth(duration: 0.35)) { drag = 0 }
+        }
+    }
+
+    private func neighbor(toward fraction: Double) -> OnboardingScene? {
+        fraction < 0 ? scene.next : scene.previous
+    }
+}

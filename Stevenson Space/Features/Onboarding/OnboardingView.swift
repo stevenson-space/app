@@ -1,32 +1,190 @@
+import ScheduleKit
 import SwiftUI
 
-/// First-run onboarding: one screen that shows the countdown working, then
-/// three short steps a student can skip. A plain navigation stack, so Back and
-/// the edge swipe behave as they do everywhere else in the app.
+/// First-run onboarding. One light runs through all of it: it counts down the
+/// last seconds before a bell, bursts into the app's countdown, and becomes
+/// each scene in turn, until the last bell lands it on Home's own dial.
 struct OnboardingView: View {
+    @Environment(AppModel.self) private var model
     @Environment(SceneNavigation.self) private var navigation
-    @State private var path: [Step] = []
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
-    enum Step: Hashable {
-        case lunch, classes, extras
-    }
+    @State private var flow = OnboardingFlow()
+    @State private var isLit = false
+    @State private var opening: Task<Void, Never>?
+    @State private var lightOpacity = 1.0
+    @State private var screen = CGSize.zero
 
     var body: some View {
-        NavigationStack(path: $path) {
-            OnboardingWelcomeView(
-                start: { path.append(.lunch) },
-                skip: { navigation.finishOnboarding() })
-                .navigationDestination(for: Step.self) { step in
-                    switch step {
-                    case .lunch:
-                        OnboardingLunchView { path.append(.classes) }
-                    case .classes:
-                        OnboardingClassesView { path.append(.extras) }
-                    case .extras:
-                        OnboardingExtrasView { navigation.finishOnboarding(opening: $0) }
+        ZStack {
+            LightView(stage: flow.stage, isRunning: scenePhase == .active) { isLit = true }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
+                .ignoresSafeArea()
+                .opacity(lightOpacity)
+                .accessibilityHidden(true)
+
+            VStack(spacing: 0) {
+                OnboardingTopBar(leave: { leave(for: .home) })
+                    .opacity(flow.isOpen || flow.scene == .ring ? 1 : 0)
+                ZStack {
+                    if flow.isOpen {
+                        scene
+                            .id(flow.scene)
+                            .transition(.opacity)
+                    } else {
+                        Color.clear
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.bottom, 8)
+            .opacity(flow.isLeaving ? 0 : 1)
+            .allowsHitTesting(!flow.isLeaving)
+            .animation(.easeOut(duration: 0.3), value: flow.scene)
+            .animation(.easeOut(duration: 0.3), value: flow.isLeaving)
         }
-        .tint(StevensonPalette.accent)
+        .contentShape(.rect)
+        // A tap brings the first bell forward.
+        .onTapGesture { ring() }
+        .environment(flow)
+        .environment(\.colorScheme, .dark)
+        .onChange(of: reduceMotion, initial: true) { flow.stage.isStill = reduceMotion }
+        .task { await flow.feel.prepare() }
+        .onChange(of: isLit) {
+            opening = Task { await countDown() }
+        }
+        .onDisappear {
+            opening?.cancel()
+            flow.feel.stop()
+        }
+    }
+
+    @ViewBuilder private var scene: some View {
+        switch flow.scene {
+        case .ring: RingScene()
+        case .day: DayScene()
+        case .studentID: StudentIDScene()
+        case .lunch: LunchScene()
+        case .classes: ClassesScene()
+        case .glance: GlanceScene { leave(for: flow.opensStudentID ? .id : .home) }
+        }
+    }
+
+    // MARK: - The first bell
+
+    /// The last three seconds before a bell. Decorative, so it is skipped for
+    /// VoiceOver and Reduce Motion, which start from the ring itself.
+    private func countDown() async {
+        if !flow.isOpen {
+            flow.stage.place(in: CGRect(x: 0, y: screen.height * 0.12, width: screen.width, height: screen.height * 0.5),
+                             unit: min(screen.width, screen.height * 0.5 / RingScene.height, 560), darkBelow: nil)
+        }
+        if !reduceMotion && !voiceOver {
+            for (index, digit) in ["3", "2", "1"].enumerated() {
+                guard !Task.isCancelled, !flow.isOpen else { return }
+                flow.stage.show(.digit(digit), over: index == 0 ? 0.6 : 0.36)
+                flow.feel.countdown(0.45 + 0.25 * Double(index))
+                try? await Task.sleep(for: .seconds(index == 0 ? 0.95 : 0.78))
+            }
+            guard !Task.isCancelled, !flow.isOpen else { return }
+            flow.stage.show(.point, over: 0.16)
+            try? await Task.sleep(for: .seconds(0.16))
+        }
+        ring()
+    }
+
+    private func ring() {
+        guard isLit, !flow.isOpen else { return }
+        opening?.cancel()
+        withAnimation(.easeOut(duration: 0.3)) { flow.open() }
+    }
+
+    // MARK: - The last bell
+
+    /// Gathers the light, puts the app beneath it, and strikes it home.
+    private func leave(for tab: RootTab) {
+        guard !flow.isLeaving else { return }
+        opening?.cancel()
+        flow.isLeaving = true
+        navigation.beginLanding(on: tab)
+        Task {
+            // Home builds its first frame now, before the light starts to move.
+            try? await Task.sleep(for: .seconds(0.05))
+            if reduceMotion {
+                withAnimation(.easeInOut(duration: 0.4)) { lightOpacity = 0 }
+                flow.feel.strike()
+                try? await Task.sleep(for: .seconds(0.45))
+            } else {
+                flow.stage.show(.point, over: 0.55)
+                try? await Task.sleep(for: .seconds(0.58))
+                let dial = navigation.homeDialFrame
+                flow.stage.setRing(from: moment.start, to: moment.end)
+                flow.stage.land(on: dial, tint: dialTint)
+                flow.feel.strike()
+                try? await Task.sleep(for: .seconds(dial == nil ? 1.15 : 1.7))
+                withAnimation(.easeInOut(duration: 0.5)) { lightOpacity = 0 }
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            navigation.finishOnboarding()
+        }
+    }
+
+    private var moment: RingMoment {
+        RingMoment.now(in: model) ?? RingMoment(start: .now, end: .now, label: "")
+    }
+
+    /// The colour Home gives the present moment.
+    private var dialTint: SIMD3<Float> {
+        let color: Color = if case .inBlock(let current, _) = model.currentState {
+            ScheduleStyle.tint(for: current.role)
+        } else {
+            .blue
+        }
+        let resolved = color.resolve(in: EnvironmentValues())
+        return SIMD3(resolved.red, resolved.green, resolved.blue)
+    }
+}
+
+/// Back, how far along this is, and the way out, which is there from the first
+/// frame: past the show to set-up, and from set-up to the app.
+private struct OnboardingTopBar: View {
+    @Environment(OnboardingFlow.self) private var flow
+
+    let leave: () -> Void
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 5) {
+                ForEach(OnboardingScene.allCases, id: \.self) { scene in
+                    Capsule()
+                        .fill(.white.opacity(scene.rawValue <= flow.scene.rawValue ? 0.9 : 0.25))
+                        .frame(width: scene == flow.scene ? 20 : 7, height: 4)
+                }
+            }
+            .animation(.smooth(duration: 0.4), value: flow.scene)
+            .opacity(flow.isOpen ? 1 : 0)
+            .accessibilityElement()
+            .accessibilityLabel("Step \(flow.scene.rawValue + 1) of \(OnboardingScene.allCases.count)")
+
+            HStack {
+                if let previous = flow.scene.previous {
+                    Button("Back", systemImage: "chevron.left") { flow.go(to: previous) }
+                        .labelStyle(.iconOnly)
+                        .fontWeight(.semibold)
+                }
+                Spacer()
+                if !flow.scene.isSetup {
+                    Button("Skip") { flow.go(to: .lunch) }
+                } else if flow.scene != .glance {
+                    Button("Finish Later", action: leave)
+                }
+            }
+            .buttonStyle(OnboardingQuietButtonStyle())
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.horizontal, 8)
+        }
+        .frame(minHeight: 44)
     }
 }

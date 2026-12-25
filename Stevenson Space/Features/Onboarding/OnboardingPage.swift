@@ -1,253 +1,273 @@
 import SwiftUI
 
-/// Scrolling content over actions pinned where a thumb reaches them. At
-/// accessibility text sizes the actions join the scroll instead, so they can't
-/// crowd the content off a small screen.
-struct OnboardingPage<Content: View, Actions: View>: View {
+/// Where a formation's own coordinates fall within a scene's stage, so labels
+/// can sit on the light.
+struct StageMetrics {
+    let size: CGSize
+    /// The points one stage unit covers.
+    let unit: CGFloat
+
+    /// `height` is how many units tall the scene's formation is.
+    init(size: CGSize, height: CGFloat) {
+        self.size = size
+        unit = min(size.width, size.height / height, 560)
+    }
+
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: size.width / 2 + x * unit, y: size.height / 2 - y * unit)
+    }
+}
+
+/// One scene: the stage the light plays on, with labels laid over it, then the
+/// words and controls, then what to do next. On a phone held sideways the
+/// stage moves to the left. Text too large to fit beside the light scrolls.
+struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
+    @Environment(OnboardingFlow.self) private var flow
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// The `id` of the part of the content just answered, for a step whose
-    /// answers add more content below them. When it changes the page brings
-    /// that part to the top, so what it added follows it on screen whatever
-    /// the screen's height. The content itself must change without an
-    /// animation: a scroll asked for while it is still growing does nothing.
-    var revealing: AnyHashable?
-    /// Whether a field on the page is being typed in: the only time the page
-    /// makes room for the keyboard. A step that the next one covers can be
-    /// left holding room for a keyboard that isn't there (turn an iPad while
-    /// it is covered, any time after something was typed), and would come
-    /// back with its actions in the middle of the screen.
-    var isTyping = false
-    /// Puts content shorter than the screen in the middle of the room above
-    /// the actions. For a page with no heading to hold its top: left at the
-    /// top, the welcome sits over a third of an iPad's screen of nothing.
-    var centersContent = false
-    /// The colour under the actions, which the content fades into.
-    var ground = Color(.systemGroupedBackground)
-    /// What the content scrolls over, when it isn't plain `ground`. It should
-    /// end in `ground` where the actions sit.
-    var backdrop: AnyShapeStyle?
-    @ViewBuilder var content: Content
-    @ViewBuilder var actions: Actions
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    /// The height the scroll view shows between the bars and the actions.
-    @State private var roomForContent: CGFloat = 0
+    /// The scene this page is for, kept while it fades out after another's.
+    @State private var scene: OnboardingScene?
 
-    private static var fadeHeight: CGFloat { 20 }
+    /// How many stage units tall the scene's formation is.
+    let height: CGFloat
+    /// Whether a sideways drag moves to the neighbouring scene.
+    var turnsPages = true
+    var stageTouch: ((CGPoint?, StageMetrics) -> Void)?
+    @ViewBuilder let overlay: (StageMetrics) -> Overlay
+    @ViewBuilder let words: Words
+    @ViewBuilder let actions: Actions
+
+    private var isSideways: Bool { verticalSizeClass == .compact }
+    private var scrolls: Bool { isSideways || dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            page
-                .ignoresSafeArea(isTyping ? [] : .keyboard, edges: .bottom)
-                .onChange(of: revealing) { _, answered in
-                    guard let answered else { return }
-                    withAnimation(.snappy(duration: 0.3)) {
-                        proxy.scrollTo(answered, anchor: .top)
-                    }
-                }
+        let layout = isSideways ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
+            stage
+            panel
+                .frame(maxWidth: isSideways ? .infinity : nil)
+                .layoutPriority(isSideways ? 0 : 1)
+        }
+        .contentShape(.rect)
+        .gesture(pageTurn, isEnabled: turnsPages && !scrolls)
+        .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
+        .offset(x: isCurrent ? flow.drag * 70 : 0)
+        .onAppear { scene = flow.scene }
+    }
+
+    private var isCurrent: Bool { scene == nil || scene == flow.scene }
+
+    private var stage: some View {
+        GeometryReader { geometry in
+            let metrics = StageMetrics(size: geometry.size, height: height)
+            overlay(metrics)
+                // Labels on the light can't outgrow it. The words below say it all.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+                .simultaneousGesture(touch(in: geometry, metrics: metrics))
+        }
+        .frame(minHeight: isSideways ? 0 : 150, maxHeight: .infinity)
+        .onGeometryChange(for: CGRect.self) { geometry in
+            geometry.frame(in: .global)
+        } action: { frame in
+            flow.stage.place(in: frame, unit: StageMetrics(size: frame.size, height: height).unit,
+                             darkBelow: isSideways ? nil : frame.maxY)
         }
     }
 
-    private var page: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                content
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { actions }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            // The pinned actions bring their own fade, which stands in for
-            // most of the space under the last of the content.
-            .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 24 : 24 - Self.fadeHeight)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity, minHeight: centersContent ? roomForContent : nil)
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            // The visible rect runs under the bars and the actions; the insets
-            // are how far.
-            let insets = geometry.contentInsets
-            return max(geometry.visibleRect.height - insets.top - insets.bottom, 0)
-        } action: { _, room in
-            roomForContent = room
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .background(backdrop ?? AnyShapeStyle(ground))
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 0) {
-                    // Content fades out under the actions rather than being
-                    // cut off at a hard edge. The fade is part of the inset,
-                    // so a field being typed in is kept clear of it.
-                    LinearGradient(colors: [ground.opacity(0), ground],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: Self.fadeHeight)
-                        .allowsHitTesting(false)
-
-                    VStack(spacing: 8) { actions }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
-                        .padding(.bottom, 12)
-                        .frame(maxWidth: 560)
+    private var panel: some View {
+        VStack(spacing: 0) {
+            if scrolls {
+                ScrollView {
+                    words
+                        .padding(.vertical, 12)
                         .frame(maxWidth: .infinity)
-                        .background(ground)
                 }
-            }
-        }
-    }
-}
-
-/// The heading a setup step opens with.
-struct OnboardingHeading: View {
-    let title: LocalizedStringKey
-    var message: LocalizedStringKey?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
-            if let message {
-                Text(message)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The label over a group of controls inside a step.
-struct OnboardingSectionLabel: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// The app's full-width prominent button, as on the ID tab.
-struct OnboardingPrimaryButton: View {
-    let title: LocalizedStringKey
-    var tint = StevensonPalette.accent
-    /// The title's colour, which must read on the tint.
-    var ink: Color
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    init(_ title: LocalizedStringKey, tint: Color = StevensonPalette.accent,
-         ink: Color = StevensonPalette.onAccent,
-         action: @escaping () -> Void) {
-        self.title = title
-        self.tint = tint
-        self.ink = ink
-        self.action = action
-    }
-
-    var body: some View {
-        let label = Text(title)
-            .font(.headline.weight(.bold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-        Button(action: action) {
-            // A disabled button keeps the style's own dimmed title.
-            if isEnabled {
-                label.foregroundStyle(ink)
+                .scrollBounceBehavior(.basedOnSize)
             } else {
-                label
+                words
             }
+            VStack(spacing: 2) { actions }
+                .padding(.horizontal, 24)
+                .padding(.top, scrolls ? 8 : 22)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(tint)
+        .frame(maxWidth: 520)
+    }
+
+    private var pageTurn: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                // A drag that sets off up or down isn't turning the page.
+                guard flow.drag != 0 || abs(value.translation.width) > abs(value.translation.height) else { return }
+                flow.drag(by: value.translation.width / 340)
+            }
+            .onEnded { flow.endDrag(predicted: $0.predictedEndTranslation.width / 340) }
+    }
+
+    /// The light feels the finger wherever it is on the stage.
+    private func touch(in geometry: GeometryProxy, metrics: StageMetrics) -> some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { value in
+                let frame = geometry.frame(in: .global)
+                flow.stage.setTouch(value.location)
+                stageTouch?(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
+            }
+            .onEnded { _ in
+                flow.stage.setTouch(nil)
+                stageTouch?(nil, metrics)
+            }
     }
 }
 
-/// Where a step falls in setup, drawn as the countdown's ring with one arc a
-/// step. The step's own arc fills once the page has arrived, so moving on
-/// reads as the ring moving on.
-struct OnboardingProgress: View {
+// MARK: - Words
+
+/// A scene's headline and the line under it. The headline comes in letter by
+/// letter out of a blur, and VoiceOver starts from it.
+struct OnboardingWords: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .headline) private var ringSize = 20.0
+    @AccessibilityFocusState private var isFocused: Bool
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .largeTitle) private var scale = 1.0
+    @State private var progress = 0.0
 
-    let step: Int
-    static let stepCount = 3
-
-    /// Arcs drawn full. Starts short of `step`, so the step's arc can fill.
-    @State private var filled: Int
-
-    init(step: Int) {
-        self.step = step
-        _filled = State(initialValue: step - 1)
-    }
+    let headline: String
+    var size: CGFloat = 44
+    let detail: String
 
     var body: some View {
-        HStack(spacing: 8) {
-            ZStack {
-                ForEach(0..<Self.stepCount, id: \.self) { index in
-                    StepArc(index: index, count: Self.stepCount)
-                        .stroke(StevensonPalette.accent.opacity(0.28), lineWidth: 3)
-                    StepArc(index: index, count: Self.stepCount)
-                        .trim(from: 0, to: index < filled ? 1 : 0)
-                        .stroke(StevensonPalette.accent,
-                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                }
-            }
-            .frame(width: ringSize, height: ringSize)
-
-            Text("Step \(step) of \(Self.stepCount)")
-                .font(.headline)
-                .lineLimit(1)
+        VStack(spacing: 10) {
+            Text(headline)
+                .font(.system(size: size * min(scale, 1.5) * (verticalSizeClass == .compact ? 0.8 : 1), weight: .light))
+                .tracking(-1)
+                .foregroundStyle(.white)
+                .textRenderer(LetterReveal(progress: reduceMotion ? 1 : progress))
+                .minimumScaleFactor(0.6)
+                .opacity(reduceMotion ? progress : 1)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($isFocused)
+            Text(detail)
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.68))
+                .arrives(after: 0.75)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(step) of \(Self.stepCount)")
-        .task {
-            guard filled < step else { return }
-            if reduceMotion {
-                filled = step
-                return
-            }
-            // After the push has landed, so the fill is seen.
-            try? await Task.sleep(for: .milliseconds(300))
-            withAnimation(.smooth(duration: 0.6)) { filled = step }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 24)
+        .onAppear {
+            // Either way it waits for the last scene's words to clear.
+            withAnimation(reduceMotion ? .easeOut(duration: 0.3).delay(0.25) : .linear(duration: 1).delay(0.3)) { progress = 1 }
+            isFocused = true
         }
     }
 }
 
-/// One step's share of the progress ring, clockwise from the top, with a gap
-/// either side for the round caps.
-private struct StepArc: Shape {
-    let index: Int
-    let count: Int
+private struct LetterReveal: TextRenderer {
+    var progress: Double
 
-    func path(in rect: CGRect) -> Path {
-        let share = 360.0 / Double(count)
-        let gap = 34.0
-        let start = -90 + share * Double(index) + gap / 2
-        var path = Path()
-        path.addArc(center: CGPoint(x: rect.midX, y: rect.midY),
-                    // Inside the frame by half the 3 pt stroke.
-                    radius: min(rect.width, rect.height) / 2 - 1.5,
-                    startAngle: .degrees(start), endAngle: .degrees(start + share - gap),
-                    clockwise: false)
-        return path
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        let letters = layout.flatMap { line in line.flatMap { run in Array(run) } }
+        for (index, letter) in letters.enumerated() {
+            let start = 0.6 * Double(index) / Double(letters.count)
+            let arrived = 1 - pow(1 - min(max((progress - start) / 0.4, 0), 1), 3)
+            guard arrived > 0 else { continue }
+            var context = context
+            if arrived < 1 {
+                context.opacity = arrived
+                context.addFilter(.blur(radius: (1 - arrived) * 10))
+                context.translateBy(x: 0, y: (1 - arrived) * 12)
+            }
+            context.draw(letter)
+        }
     }
 }
 
 extension View {
-    /// The rounded plate the app's cards sit on.
-    func onboardingCard(cornerRadius: CGFloat = 18) -> some View {
-        background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground)))
+    /// Brings a part of a scene in a moment after the scene itself.
+    func arrives(after delay: Double) -> some View {
+        modifier(Arrival(delay: delay))
+    }
+}
+
+private struct Arrival: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasArrived = false
+
+    let delay: Double
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(hasArrived ? 1 : 0)
+            .offset(y: hasArrived || reduceMotion ? 0 : 14)
+            .onAppear {
+                withAnimation(reduceMotion ? .easeOut(duration: 0.3).delay(0.25) : .smooth(duration: 0.6).delay(delay)) {
+                    hasArrived = true
+                }
+            }
+    }
+}
+
+// MARK: - Buttons
+
+/// The one thing to do next, quieter when that is to pass on a question.
+struct OnboardingPrimaryButtonStyle: ButtonStyle {
+    var isQuiet = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(isQuiet ? .white : StevensonPalette.cardInk)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(isQuiet ? Color.white.opacity(0.13) : Color(red: 0.953, green: 0.945, blue: 0.929), in: .capsule)
+            .contentShape(.capsule)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
+            .animation(.smooth(duration: 0.3), value: isQuiet)
+    }
+}
+
+/// A way past the primary button that is just as easy to find.
+struct OnboardingQuietButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.85))
+            .padding(.horizontal, 12)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(.rect)
+    }
+}
+
+/// One of a set of choices, filled once it is chosen.
+struct OnboardingChoiceStyle: ButtonStyle {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var isSelected = false
+    var tint = Color(red: 0.953, green: 0.945, blue: 0.929)
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isSelected ? StevensonPalette.cardInk : .white)
+            .background(isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(.white.opacity(0.13)),
+                        in: .rect(cornerRadius: 18, style: .continuous))
+            .overlay {
+                if contrast == .increased, !isSelected {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.7))
+                }
+            }
+            .contentShape(.rect)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.snappy(duration: 0.2), value: configuration.isPressed)
+            .animation(.smooth(duration: 0.25), value: isSelected)
     }
 }

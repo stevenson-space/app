@@ -82,13 +82,6 @@ struct CountdownDial: View {
     }
 }
 
-/// A moment other than now for `HeroSection` to show, and the offset from
-/// the wall clock that puts its countdown there.
-struct HeroPreview {
-    let state: MomentState
-    let offset: TimeInterval
-}
-
 /// Zone 2 — switches presentation per moment state. Passing gets a visibly
 /// different layout, not just a different color.
 ///
@@ -97,26 +90,15 @@ struct HeroPreview {
 /// out can scrub the collapse; Home ties it to the scroll position.
 struct HeroSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(SceneNavigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 0 is the full hero and 1 the pill.
     var collapse: CGFloat = 0
     /// Height of the pill, measured here for whoever drives `collapse`.
     @Binding var pillHeight: CGFloat
-    /// A moment to show in place of the present one. Onboarding uses it to
-    /// preview a school day when school is out.
-    var preview: HeroPreview?
-    /// Whether the dial has the line under it naming what comes next.
-    var showsNextLine = true
-    /// A colour for the countdown in place of the moment's own. Onboarding's
-    /// welcome draws it in the school's gold.
-    var tint: Color?
 
     @State private var width: CGFloat = 0
-
-    private var state: MomentState { preview?.state ?? model.currentState }
-    private var clockOffset: TimeInterval { preview?.offset ?? model.displayOffset }
-    private var spanID: String? { preview == nil ? model.currentSpanID : "preview" }
 
     /// When each part leaves or arrives, as fractions of the collapse.
     private enum Phase {
@@ -147,7 +129,7 @@ struct HeroSection: View {
         ZStack(alignment: .top) {
             ZStack {
                 compactContent(pref: pref)
-                    .id(spanID)
+                    .id(model.currentSpanID)
                     .transition(spanTransition)
             }
             .onGeometryChange(for: CGFloat.self) { geometry in
@@ -160,7 +142,7 @@ struct HeroSection: View {
             // On top, so a dial that has shrunk into the pill's ring sits on its plate.
             ZStack {
                 heroContent(pref: pref)
-                    .id(spanID)
+                    .id(model.currentSpanID)
                     .transition(spanTransition)
             }
             .accessibilityHidden(collapse >= 0.5)
@@ -171,15 +153,15 @@ struct HeroSection: View {
         } action: { width in
             self.width = width
         }
-        .animation(heroAnimation, value: spanID)
+        .animation(heroAnimation, value: model.currentSpanID)
     }
 
     @ViewBuilder
     private func heroContent(pref: TimeFormatPref) -> some View {
-        switch state {
+        switch model.currentState {
         case .beforeSchool(let first):
             dialHero(
-                start: first.start.addingTimeInterval(-3600), end: first.start, tint: tint ?? .blue,
+                start: first.start.addingTimeInterval(-3600), end: first.start, tint: .blue,
                 label: "until school starts", pillIcon: "sunrise.fill"
             ) {
                 nextLine(icon: "sunrise", text:
@@ -188,8 +170,7 @@ struct HeroSection: View {
 
         case .inBlock(let current, let next):
             dialHero(
-                start: current.start, end: current.end,
-                tint: tint ?? ScheduleStyle.tint(for: current.role),
+                start: current.start, end: current.end, tint: ScheduleStyle.tint(for: current.role),
                 label: heroLabel(for: current, pref: pref), pillIcon: "clock.fill"
             ) {
                 if let next {
@@ -204,7 +185,7 @@ struct HeroSection: View {
 
         case .passing(_, let to, let kind):
             PassingHero(
-                to: to, kind: kind, offset: clockOffset, pref: pref, tint: tint ?? .orange,
+                to: to, kind: kind, offset: model.displayOffset, pref: pref,
                 squeeze: motion, pillHeight: pillHeight,
                 contentOpacity: 1 - ramp(reduceMotion ? Phase.plainHeroOut : Phase.cardTextOut),
                 plateOpacity: 1 - ramp(reduceMotion ? Phase.plainHeroOut : Phase.cardPlateSwap))
@@ -223,22 +204,22 @@ struct HeroSection: View {
 
     @ViewBuilder
     private func compactContent(pref: TimeFormatPref) -> some View {
-        switch state {
+        switch model.currentState {
         case .beforeSchool(let first):
             dialPill(CountdownPill(
                 target: first.start, label: "until school starts", tint: .blue,
                 start: first.start.addingTimeInterval(-3600), icon: "sunrise.fill",
-                offset: clockOffset))
+                offset: model.displayOffset))
         case .inBlock(let current, _):
             dialPill(CountdownPill(
                 target: current.end, label: heroLabel(for: current, pref: pref),
                 tint: ScheduleStyle.tint(for: current.role), start: current.start,
-                offset: clockOffset))
+                offset: model.displayOffset))
         case .passing(_, let to, let kind):
             passingPill(CountdownPill(
                 target: to.start,
                 label: "\(kind == .intraPeriod ? "Switching halves" : "Passing") · \(to.displayName)\(roomSuffix(to))",
-                tint: .orange, icon: "figure.walk", offset: clockOffset))
+                tint: .orange, icon: "figure.walk", offset: model.displayOffset))
         case .afterSchool:
             Label("Done for today", systemImage: "checkmark.circle.fill")
                 .font(.headline)
@@ -257,10 +238,16 @@ struct HeroSection: View {
 
         return VStack(spacing: 14) {
             CountdownDial(
-                start: start, end: end, tint: tint, offset: clockOffset, label: label,
+                start: start, end: end, tint: tint, offset: model.displayOffset, label: label,
                 ringWidth: morph.ringWidth,
                 digitsOpacity: reduceMotion ? 1 : 1 - ramp(Phase.dialDigitsOut),
                 labelOpacity: reduceMotion ? 1 : 1 - ramp(Phase.dialLabelOut))
+                // Where onboarding's last bell lands its light.
+                .onGeometryChange(for: CGRect.self) { geometry in
+                    geometry.frame(in: .global)
+                } action: { frame in
+                    if navigation.isOnboardingLanding { navigation.homeDialFrame = frame }
+                }
                 .overlay {
                     // The pill's icon, held at its own size inside the shrinking ring.
                     Image(systemName: pillIcon)
@@ -272,10 +259,8 @@ struct HeroSection: View {
                 }
                 .scaleEffect(morph.scale, anchor: .top)
                 .offset(morph.offset)
-            if showsNextLine {
-                nextLine()
-                    .opacity(reduceMotion ? 1 : 1 - ramp(Phase.nextLineOut))
-            }
+            nextLine()
+                .opacity(reduceMotion ? 1 : 1 - ramp(Phase.nextLineOut))
         }
         .opacity(reduceMotion ? 1 - ramp(Phase.plainHeroOut) : 1)
     }
@@ -511,7 +496,6 @@ struct PassingHero: View {
     let kind: PassingKind
     let offset: TimeInterval
     let pref: TimeFormatPref
-    var tint: Color = .orange
     /// Toward 1 the plate closes down to `pillHeight`, at full width, with the
     /// content shrinking inside it.
     var squeeze: CGFloat = 0
@@ -524,10 +508,10 @@ struct PassingHero: View {
             Label(kind == .intraPeriod ? "Switching Halves" : "Passing Period",
                   systemImage: "figure.walk")
                 .font(.headline)
-                .foregroundStyle(tint)
+                .foregroundStyle(.orange)
                 .textCase(.uppercase)
 
-            TickingCountdown(target: to.start, offset: offset, size: 46, tint: tint)
+            TickingCountdown(target: to.start, offset: offset, size: 46, tint: .orange)
 
             Text("\(to.displayName)\(to.room.map { " · Rm \($0)" } ?? "") starts at \(TimeDisplay.time(to.start, pref))")
                 .font(.callout)
@@ -540,8 +524,8 @@ struct PassingHero: View {
         .background {
             GeometryReader { geometry in
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(tint.opacity(0.12))
-                    .strokeBorder(tint.opacity(0.35), lineWidth: 1.5)
+                    .fill(Color.orange.opacity(0.12))
+                    .strokeBorder(Color.orange.opacity(0.35), lineWidth: 1.5)
                     .frame(height: geometry.size.height + (pillHeight - geometry.size.height) * squeeze)
             }
             .opacity(plateOpacity)
