@@ -30,10 +30,14 @@ struct IntentScheduleContext {
     }
 
     func summary(_ block: ResolvedBlock) -> String {
+        Self.summary(block, timeFormat: inputs.config.timeFormat)
+    }
+
+    static func summary(_ block: ResolvedBlock, timeFormat: TimeFormatPref) -> String {
         let period = block.spanLabel.map { "Period \($0)" } ?? block.periodID.defaultDisplayName
         let name = block.displayName == period ? period : "\(block.displayName), \(period)"
         let room = block.room.map { ", room \($0)" } ?? ""
-        return "\(name)\(room), from \(TimeDisplay.time(block.start, inputs.config.timeFormat)) to \(TimeDisplay.time(block.end, inputs.config.timeFormat))."
+        return "\(name)\(room), from \(TimeDisplay.time(block.start, timeFormat)) to \(TimeDisplay.time(block.end, timeFormat))."
     }
 
     func status(_ inquiry: ScheduleInquiry) -> String {
