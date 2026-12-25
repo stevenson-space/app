@@ -35,15 +35,20 @@ struct ClassesScene: View {
         let current = slots.first { $0.period == period } ?? slots.first
 
         OnboardingPage(height: 0.56, turnsPages: false, holdsActions: focus == nil) { metrics in
-            if let current, !isLit {
-                Text(String(current.period))
-                    .font(.system(size: metrics.unit * 0.15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.6), radius: 6)
-                    .id(current.period)
-                    .transition(.opacity)
-                    .accessibilityHidden(true)
+            ZStack {
+                if let current, !isLit {
+                    Text(String(current.period))
+                        .font(.system(size: metrics.unit * 0.15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 6)
+                        .id(current.period)
+                        // Waits for its world to form.
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.3).delay(0.3)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.12))))
+                        .accessibilityHidden(true)
+                }
             }
+            .arrives(after: 0.4)
         } words: {
             if let current {
                 VStack(spacing: 14) {
@@ -278,7 +283,7 @@ struct ClassesScene: View {
 
     /// How long a named class stays: enough to see what the light makes of it,
     /// and to stop for a room.
-    private static let pause = 1.9
+    private static let pause = 1.6
 
     /// The next class still without a name.
     private func next(after slot: ClassSlot, in slots: [ClassSlot]) -> ClassSlot? {
