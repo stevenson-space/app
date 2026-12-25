@@ -87,13 +87,18 @@ final class OnboardingFeel {
         selection.selectionChanged()
     }
 
-    /// Lets the student's own audio have the session back.
+    /// Fades out what is still ringing, then lets the student's own audio have
+    /// the session back.
     func stop() {
         engine?.stop()
         guard Self.playsSound else { return }
-        bell?.stop()
-        notes.forEach { $0.stop() }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        bell?.setVolume(0, fadeDuration: 0.6)
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            bell?.stop()
+            notes.forEach { $0.stop() }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 }
 
