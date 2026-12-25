@@ -3,11 +3,14 @@ import SwiftUI
 
 /// The student's classes, one at a time. Each starts as a blank world with its
 /// period's number; naming it collapses the world and forms it again as the
-/// class's emoji, on the next note up. A tap on a subject is all it takes.
+/// class's emoji, on the next note up. A tap on a subject is all it takes: the
+/// next class follows by itself.
 struct ClassesScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,6 +23,8 @@ struct ClassesScene: View {
     @State private var room = ""
     /// Whether the class on show has caught light.
     @State private var isLit = false
+    /// When a subject was last tapped for a class that had none.
+    @State private var pickedAt: Date?
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var isPeriodFocused: Bool
 
@@ -27,7 +32,7 @@ struct ClassesScene: View {
         let slots = ClassSlot.all(in: model.config, catalog: model.catalog)
         let current = slots.first { $0.period == period } ?? slots.first
 
-        OnboardingPage(height: 0.56, turnsPages: false) { metrics in
+        OnboardingPage(height: 0.56, turnsPages: false, holdsActions: focus == nil) { metrics in
             if let current, !isLit {
                 Text(String(current.period))
                     .font(.system(size: metrics.unit * 0.15, weight: .semibold, design: .rounded))
@@ -48,20 +53,23 @@ struct ClassesScene: View {
                         dots(slots, current: current)
                     }
                 }
-                .arrives(after: 0.6)
+                .arrives(after: 0.35)
             }
         } actions: {
             if let current, focus == nil {
-                let next = slots.first { $0.period > current.period && !$0.isLit(in: model.config) }
-                Button(isLit ? (next == nil ? "Continue" : "Next class") : "Skip \(PeriodID.ordinal(current.period)) period") {
-                    advance(to: next)
+                let next = next(after: current, in: slots)
+                Group {
+                    Button(isLit ? (next == nil ? "Continue" : "Next class") : "I’m not sure yet") {
+                        advance(to: next)
+                    }
+                    .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
+                    .contentTransition(.opacity)
+                    if next != nil {
+                        Button("Do the rest later") { advance(to: nil) }
+                            .buttonStyle(OnboardingQuietButtonStyle())
+                    }
                 }
-                .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
-                .contentTransition(.opacity)
-                if next != nil {
-                    Button("Do the rest later") { advance(to: nil) }
-                        .buttonStyle(OnboardingQuietButtonStyle())
-                }
+                .arrives(after: 0.5)
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus == nil)
@@ -75,12 +83,21 @@ struct ClassesScene: View {
         // The keyboard has no place over the last bell, or over Home.
         .onChange(of: flow.isLeaving) { focus = nil }
         .onChange(of: focus) { old, new in
+            if new != nil { pickedAt = nil }
             if new == nil, old != nil { finishTyping(slots) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { save() }
         }
         .onDisappear(perform: save)
+        .task(id: pickedAt) {
+            // Long enough to see what the light makes of it, and to stop for a
+            // room. Not for VoiceOver or Switch Control, which would lose their place.
+            guard pickedAt != nil, !voiceOver, !switchControl else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, !flow.isLeaving, let current, let next = next(after: current, in: slots) else { return }
+            advance(to: next)
+        }
         .task(id: name) {
             // Light up as soon as what is being typed names a subject.
             guard focus == .name, !name.isEmpty else { return }
@@ -95,7 +112,7 @@ struct ClassesScene: View {
     private func editor(_ slot: ClassSlot) -> some View {
         let isFree = model.config.freePeriods.contains(slot.period)
         return VStack(spacing: 4) {
-            TextField("", text: $name, prompt: Text(isFree ? "Free period" : "Name your class").foregroundStyle(.white.opacity(0.45)))
+            TextField("", text: $name, prompt: Text(isFree ? "Free period" : "What’s \(PeriodID.ordinal(slot.period)) period?").foregroundStyle(.white.opacity(0.68)))
                 .font(.title.weight(.light))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
@@ -140,7 +157,7 @@ struct ClassesScene: View {
     /// types. Two rows that scroll together, or one over the keyboard.
     private func suggestions(_ slot: ClassSlot, slots: [ClassSlot]) -> some View {
         let taken = Set(slots.filter { $0.period != slot.period }.compactMap { $0.name(in: model.config) })
-        let matches = Subject.matching(focus == .name ? name : "", excluding: taken)
+        let matches = Subject.matching(focus == .name ? name : "")
         let rows = focus == nil && !dynamicTypeSize.isAccessibilitySize ? 2 : 1
 
         return ScrollView(.horizontal) {
@@ -148,14 +165,17 @@ struct ClassesScene: View {
                 ForEach(0..<rows, id: \.self) { row in
                     // Lazy, because drawing every emoji at once holds up the scene.
                     LazyHStack(spacing: 8) {
-                        if row == 0, name.isEmpty {
+                        if row == 0, focus != .name || name.isEmpty {
                             chip("Free", emoji: ScheduleStyle.emoji(for: .free, name: nil),
                                  isSelected: model.config.freePeriods.contains(slot.period)) {
                                 free(slot, slots: slots)
                             }
                         }
-                        ForEach(stride(from: row, to: matches.count, by: rows).map { matches[$0] }, id: \.self) { subject in
+                        // The ones already used go, and the rest stay in their row.
+                        let subjects = stride(from: row, to: matches.count, by: rows).map { matches[$0] }
+                        ForEach(subjects.filter { !taken.contains($0) }, id: \.self) { subject in
                             chip(subject, emoji: ScheduleStyle.subjectEmoji(subject), isSelected: subject == name) {
+                                moveOnSoon()
                                 name = subject
                                 focus = nil
                                 light(slots)
@@ -237,6 +257,17 @@ struct ClassesScene: View {
 
     // MARK: - Moving and saving
 
+    /// The next class still without a name.
+    private func next(after slot: ClassSlot, in slots: [ClassSlot]) -> ClassSlot? {
+        slots.first { $0.period > slot.period && !$0.isLit(in: model.config) }
+    }
+
+    /// Goes on to the next class by itself, but only from one that was blank:
+    /// a student who came back to change something stays there.
+    private func moveOnSoon() {
+        if !isLit || pickedAt != nil { pickedAt = .now }
+    }
+
     private func advance(to next: ClassSlot?) {
         save()
         if let next {
@@ -250,6 +281,7 @@ struct ClassesScene: View {
     private func show(_ slot: ClassSlot?) {
         guard let slot else { return }
         focus = nil
+        pickedAt = nil
         period = slot.period
         name = slot.name(in: model.config) ?? ""
         room = model.config.customization(for: .period(slot.period))?.room ?? ""
@@ -273,6 +305,7 @@ struct ClassesScene: View {
             show(slot)
             return
         }
+        moveOnSoon()
         name = ""
         room = ""
         save()
@@ -376,12 +409,11 @@ private enum Subject {
     ]
 
     /// The common subjects, or those with a word that starts with each word typed.
-    static func matching(_ typed: String, excluding taken: Set<String>) -> [String] {
+    static func matching(_ typed: String) -> [String] {
         let words = typed.lowercased().split(separator: " ")
-        let subjects = words.isEmpty ? common : (common + advanced).filter { subject in
+        return words.isEmpty ? common : (common + advanced).filter { subject in
             let parts = subject.lowercased().split(separator: " ")
             return words.allSatisfy { word in parts.contains { $0.hasPrefix(word) } }
         }
-        return subjects.filter { !taken.contains($0) }
     }
 }
