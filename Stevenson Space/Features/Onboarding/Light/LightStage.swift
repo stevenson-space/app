@@ -110,9 +110,6 @@ final class LightStage {
         var isHeld = false
         var next: (picture: Picture, duration: Double)?
 
-        /// The picture being headed for.
-        var destination: Picture { next?.picture ?? (goal == 0 ? from : to) }
-
         mutating func show(_ picture: Picture, over duration: Double) {
             isHeld = false
             if progress >= 1 {
