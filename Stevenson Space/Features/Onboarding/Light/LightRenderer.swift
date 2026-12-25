@@ -92,7 +92,10 @@ final class LightRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-        stage.advance(to: CACurrentMediaTime(), tilt: tilt)
+        // Gravity is measured along the phone. Held any other way than upright,
+        // it pulls along the wrong axis, so the light faces front.
+        let isUpright = view.window?.windowScene?.effectiveGeometry.interfaceOrientation == .portrait
+        stage.advance(to: CACurrentMediaTime(), tilt: isUpright ? tilt : .zero)
         // Home shows through once the last bell's wave has passed over it.
         if view.isOpaque == stage.isLanding { view.isOpaque = !stage.isLanding }
 
