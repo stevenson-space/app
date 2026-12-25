@@ -71,7 +71,8 @@ and the same light becomes every scene that follows until it lands on Home as
 the real countdown dial. Three scenes show what the app does, then three make
 it the student's own. The app works with no setup at all (the bell tables are
 bundled), so every answer only personalizes: **Skip** jumps to set-up from the
-first frame, and **Finish Later** goes to Home from there.
+first frame, and **Finish Later** leaves from there, for Home or for the ID tab
+if the student asked to add theirs.
 
 1. **The countdown** — the present moment during school, or a moment of the
    next school day when school is out.

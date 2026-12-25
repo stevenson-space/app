@@ -26,8 +26,7 @@ struct OnboardingView: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: 0) {
-                OnboardingTopBar(leave: { leave(for: .home) })
-                    .opacity(flow.isOpen || flow.scene == .ring ? 1 : 0)
+                OnboardingTopBar(leave: leave)
                 ZStack {
                     if flow.isOpen {
                         scene
@@ -68,7 +67,7 @@ struct OnboardingView: View {
         case .studentID: StudentIDScene()
         case .lunch: LunchScene()
         case .classes: ClassesScene()
-        case .glance: GlanceScene { leave(for: flow.opensStudentID ? .id : .home) }
+        case .glance: GlanceScene(finish: leave)
         }
     }
 
@@ -104,11 +103,12 @@ struct OnboardingView: View {
     // MARK: - The last bell
 
     /// Gathers the light, puts the app beneath it, and strikes it home.
-    private func leave(for tab: RootTab) {
-        guard !flow.isLeaving else { return }
+    private func leave() {
+        // A widget or a shortcut may have taken onboarding down already.
+        guard !flow.isLeaving, navigation.isOnboardingPresented else { return }
         opening?.cancel()
         flow.isLeaving = true
-        navigation.beginLanding(on: tab)
+        navigation.beginLanding(on: flow.opensStudentID ? .id : .home)
         Task {
             // Home builds its first frame now, before the light starts to move.
             try? await Task.sleep(for: .seconds(0.05))
