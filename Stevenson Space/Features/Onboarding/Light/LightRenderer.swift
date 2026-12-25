@@ -56,9 +56,9 @@ final class LightRenderer: NSObject, MTKViewDelegate {
     /// digits of the countdown. Nothing is drawn until then.
     func prepare(drawableFormat: MTLPixelFormat) async throws {
         guard pipelines == nil, let library = device.makeDefaultLibrary() else { return }
-        async let three: Void = prepare(LightForm.Glyph(text: "3", isEmoji: false))
-        async let two: Void = prepare(LightForm.Glyph(text: "2", isEmoji: false))
-        async let one: Void = prepare(LightForm.Glyph(text: "1", isEmoji: false))
+        async let three: Void = prepare(LightForm.Glyph(text: "3", kind: .digit))
+        async let two: Void = prepare(LightForm.Glyph(text: "2", kind: .digit))
+        async let one: Void = prepare(LightForm.Glyph(text: "1", kind: .digit))
         async let motes = pipeline("moteVertex", "moteFragment", in: library, format: Self.sceneFormat, adds: true)
         async let stars = pipeline("starVertex", "moteFragment", in: library, format: Self.sceneFormat, adds: true)
         async let glow = pipeline("screenVertex", "glowFragment", in: library, format: Self.sceneFormat)

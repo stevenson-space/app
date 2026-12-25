@@ -9,6 +9,8 @@ nonisolated enum LightForm: Hashable, Sendable {
     case point
     case digit(String)
     case ring, day, code, lunch, world
+    /// The barcode, once it has been read.
+    case tick
     case emoji(String)
     case phone
 
@@ -17,7 +19,7 @@ nonisolated enum LightForm: Hashable, Sendable {
         switch self {
         case .dust: 0
         case .point: 1
-        case .digit: 2
+        case .digit, .tick: 2
         case .ring: 3
         case .day: 4
         case .code: 5
@@ -31,15 +33,18 @@ nonisolated enum LightForm: Hashable, Sendable {
     /// What has to be drawn and sampled before the light can take this form.
     var glyph: Glyph? {
         switch self {
-        case .digit(let text): Glyph(text: text, isEmoji: false)
-        case .emoji(let text): Glyph(text: text, isEmoji: true)
+        case .digit(let text): Glyph(text: text, kind: .digit)
+        case .tick: Glyph(text: "", kind: .tick)
+        case .emoji(let text): Glyph(text: text, kind: .emoji)
         default: nil
         }
     }
 
     struct Glyph: Hashable {
+        enum Kind { case digit, tick, emoji }
+
         let text: String
-        let isEmoji: Bool
+        let kind: Kind
     }
 
     /// How far the camera swings round it. The flat ones read best face on.
@@ -49,7 +54,7 @@ nonisolated enum LightForm: Hashable, Sendable {
         case .phone: (0.45, 0.4)
         // Its numbers are laid over the light, and have to stay on it.
         case .lunch: (0.1, 0.12)
-        case .digit, .point: (0.5, 0.5)
+        case .digit, .tick, .point: (0.5, 0.5)
         default: (1, 1)
         }
     }
@@ -179,6 +184,7 @@ final class LightStage {
     private var lastFrame: CFTimeInterval?
     private var struckAt: Double?
     private var litAt: Double?
+    private var swungAt: Double?
     private var alertedAt: Double?
 
     private var centerX = Sprung(0, duration: 0.7)
@@ -225,6 +231,8 @@ final class LightStage {
     }
 
     func show(_ form: LightForm, over duration: Double = 1.15) {
+        // The beam starts its first pass from the top.
+        if form == .code, requested != .code { scanPhase = .pi }
         requested = form
         guard let glyph = form.glyph, let sampleGlyph else {
             self.form.show(form, over: isStill ? 0.5 : duration)
@@ -284,9 +292,12 @@ final class LightStage {
         split.target = half == nil ? 0 : 1
     }
 
-    /// Sends out the wave of a class lighting up.
+    /// Sends out the wave of a class lighting up. Its picture starts to turn
+    /// then too, but one that takes over from another goes on from where that was.
     func ignite() {
-        if !isStill { litAt = time }
+        guard !isStill else { return }
+        litAt = time
+        if form.to.glyph?.kind != .emoji { swungAt = time }
     }
 
     /// Ripples the light round the phone, as an alert drops in.
@@ -303,6 +314,12 @@ final class LightStage {
         touch = point
         if let point { touchPoint = point }
         push.target = point == nil || isStill ? 0 : 1
+    }
+
+    /// Drifts to where the last bell will be struck.
+    func approach(_ dial: CGRect) {
+        centerX.target = dial.midX
+        centerY.target = dial.midY
     }
 
     /// Strikes the bell for the last time, on Home's own dial when it has one,
@@ -400,7 +417,8 @@ final class LightStage {
         uniforms.code.x = Float(scan.value)
         let chosen = lunch.map { Float(max($0.value, 0)) }
         uniforms.lunch = SIMD4(chosen[0], chosen[1], chosen[2], Float(max(split.value, 0)))
-        uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), Float(since(alertedAt) ?? -1), 0)
+        uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), Float(since(alertedAt) ?? -1),
+                                   Float(since(swungAt) ?? 0))
         uniforms.touch = SIMD4(Float(touchPoint.x * scale), Float(touchPoint.y * scale), Float(max(push.value, 0)),
                                Float(max(unitPixels * 0.17, 1)))
         let dark = darkBelow.value * scale

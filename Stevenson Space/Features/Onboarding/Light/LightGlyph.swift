@@ -1,7 +1,7 @@
 import CoreText
 import UIKit
 
-/// One mote's place in a digit or an emoji. Mirrors `GlyphPoint` in
+/// One mote's place in a digit, a tick or an emoji. Mirrors `GlyphPoint` in
 /// OnboardingLight.metal.
 nonisolated struct LightGlyphPoint: Sendable {
     /// Fractions of the glyph's square from its centre, y up.
@@ -23,6 +23,7 @@ extension LightForm.Glyph {
                 data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
                 bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            guard kind != .tick else { return drawTick(in: context, side: CGFloat(side)) }
             let line = CTLineCreateWithAttributedString(NSAttributedString(
                 string: text, attributes: [.font: font, .foregroundColor: UIColor.white]))
             let ink = CTLineGetImageBounds(line, context)
@@ -62,8 +63,19 @@ extension LightForm.Glyph {
         }
     }
 
+    /// In green, which is how the shader knows it from a digit.
+    private nonisolated func drawTick(in context: CGContext, side: CGFloat) {
+        context.setStrokeColor(red: 0, green: 1, blue: 0, alpha: 1)
+        context.setLineWidth(side * 0.10)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.addLines(between: [CGPoint(x: 0.24, y: 0.49), CGPoint(x: 0.42, y: 0.31), CGPoint(x: 0.76, y: 0.69)]
+            .map { CGPoint(x: $0.x * side, y: $0.y * side) })
+        context.strokePath()
+    }
+
     private nonisolated var font: UIFont {
-        guard !isEmoji else { return .systemFont(ofSize: 200) }
+        guard kind != .emoji else { return .systemFont(ofSize: 200) }
         let digits = UIFont.systemFont(ofSize: 250, weight: .semibold)
         return digits.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 250) } ?? digits
     }

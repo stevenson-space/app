@@ -22,7 +22,7 @@ struct Uniforms {
     float4 dayTo;      // rgb
     float4 code;       // scan height, _, _, _
     float4 lunch;      // chosen weight of 4th, 5th, 6th, split
-    float4 lunchHalf;  // lit half (-1 A, 1 B, 0 both), seconds since a class lit, seconds since the alert (< 0 none)
+    float4 lunchHalf;  // lit half (-1 A, 1 B, 0 both), seconds since a class lit, seconds since the alert (< 0 none), seconds a picture has been turning
     float4 touch;      // x, y (px, y down), strength, radius (px)
     float4 fade;       // full light above (px), dark below (px), amount, reveal radius (px, < 0 none)
     uint4 bars;        // 95 barcode modules
@@ -375,21 +375,26 @@ static Mote glyph(Seed m, constant Uniforms &u, const device GlyphPoint *points,
     GlyphPoint g = points[m.id];
     float2 at = float2(g.position);
     float3 color = float3(g.color.rgb) / 255.;
+    float edge = float(g.color.a) / 255.;   // what holds the light
     Mote o;
     if (isDigit) {
+        // A hot rim round a dimmer body, with a few grains straying off it.
+        float t = u.view.z, stray = pow(m.d, 9.), way = m.b * TAU;
+        float flow = noise(float3(at * 7., t * .5));
         o.p = float3(at * .62, (m.c - .5) * .05);
-        o.c = gold(.45 + .35 * m.b);
-        o.light = .55;
+        o.p.xy += float2(cos(way), sin(way)) * (.003 + .055 * stray * (.6 + .4 * sin(t * 1.7 + m.c * TAU)));
+        float hot = mix(.18 + .45 * flow, .74, edge) + .12 * (m.b - .5);
+        o.c = color.r > .5 ? gold(hot) : leaf(hot);
+        o.light = mix(.16 + .42 * flow, .78, edge) * (1. - .5 * stray);
         o.size = 1.35;
     } else {
         // Cut from a slab, brighter parts forward, and swung round from the
-        // moment it catches light.
-        float since = u.lunchHalf.y < 0. ? u.view.z : u.lunchHalf.y;
+        // moment it catches light, though never so far that the slab shows.
+        float since = u.lunchHalf.w;
         o.p = float3(at * .50 + float2(0., .02),
                      (color.r + color.g + color.b - 1.2) * .045 + (m.c - .5) * .075);
-        o.p.xz = rotate(u.camera.z > .5 ? .2 : .62 * cos(since * 1.45), o.p.xz);
-        // Its edges hold the light, and a gleam crosses it now and then.
-        float edge = float(g.color.a) / 255.;
+        o.p.xz = rotate(u.camera.z > .5 ? .2 : .46 * cos(since * 1.45), o.p.xz);
+        // A gleam crosses it now and then.
         float gleam = at.x * .8 + at.y * .6 + 1.3 - 2.6 * fract(since * .36);
         o.c = color * color * 1.25 + color * .18;
         o.light = mix(.40, .92, edge) * (1. + 1.1 * exp(-gleam * gleam / .018));
