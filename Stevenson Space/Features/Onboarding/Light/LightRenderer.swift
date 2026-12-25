@@ -52,27 +52,33 @@ final class LightRenderer: NSObject, MTKViewDelegate {
 
     // MARK: - Getting ready
 
-    /// Builds the pipelines off the main thread. Nothing is drawn until then.
+    /// Builds the pipelines off the main thread, all at once, along with the
+    /// digits of the countdown. Nothing is drawn until then.
     func prepare(drawableFormat: MTLPixelFormat) async throws {
         guard pipelines == nil, let library = device.makeDefaultLibrary() else { return }
-        func pipeline(_ vertex: String, _ fragment: String, format: MTLPixelFormat,
-                      adds: Bool = false) async throws -> any MTLRenderPipelineState {
-            let descriptor = MTLRenderPipelineDescriptor()
-            descriptor.vertexFunction = library.makeFunction(name: vertex)
-            descriptor.fragmentFunction = library.makeFunction(name: fragment)
-            let color = descriptor.colorAttachments[0]!
-            color.pixelFormat = format
-            color.isBlendingEnabled = adds
-            color.sourceRGBBlendFactor = .one
-            color.destinationRGBBlendFactor = .one
-            return try await device.makeRenderPipelineState(descriptor: descriptor)
-        }
-        pipelines = Pipelines(
-            motes: try await pipeline("moteVertex", "moteFragment", format: Self.sceneFormat, adds: true),
-            stars: try await pipeline("starVertex", "moteFragment", format: Self.sceneFormat, adds: true),
-            glow: try await pipeline("screenVertex", "glowFragment", format: Self.sceneFormat),
-            blur: try await pipeline("screenVertex", "blurFragment", format: Self.sceneFormat),
-            composite: try await pipeline("screenVertex", "compositeFragment", format: drawableFormat))
+        async let three: Void = prepare(LightForm.Glyph(text: "3", isEmoji: false))
+        async let two: Void = prepare(LightForm.Glyph(text: "2", isEmoji: false))
+        async let one: Void = prepare(LightForm.Glyph(text: "1", isEmoji: false))
+        async let motes = pipeline("moteVertex", "moteFragment", in: library, format: Self.sceneFormat, adds: true)
+        async let stars = pipeline("starVertex", "moteFragment", in: library, format: Self.sceneFormat, adds: true)
+        async let glow = pipeline("screenVertex", "glowFragment", in: library, format: Self.sceneFormat)
+        async let blur = pipeline("screenVertex", "blurFragment", in: library, format: Self.sceneFormat)
+        async let composite = pipeline("screenVertex", "compositeFragment", in: library, format: drawableFormat)
+        pipelines = try await Pipelines(motes: motes, stars: stars, glow: glow, blur: blur, composite: composite)
+        _ = await (three, two, one)
+    }
+
+    private func pipeline(_ vertex: String, _ fragment: String, in library: any MTLLibrary,
+                          format: MTLPixelFormat, adds: Bool = false) async throws -> any MTLRenderPipelineState {
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = library.makeFunction(name: vertex)
+        descriptor.fragmentFunction = library.makeFunction(name: fragment)
+        let color = descriptor.colorAttachments[0]!
+        color.pixelFormat = format
+        color.isBlendingEnabled = adds
+        color.sourceRGBBlendFactor = .one
+        color.destinationRGBBlendFactor = .one
+        return try await device.makeRenderPipelineState(descriptor: descriptor)
     }
 
     private func prepare(_ glyph: LightForm.Glyph) async {
