@@ -53,7 +53,7 @@ struct IntentScheduleContext {
         }
     }
 
-    func scheduleSummary(_ timeline: DayTimeline) -> String {
+    static func scheduleSummary(_ timeline: DayTimeline) -> String {
         var text = "\(TimeDisplay.shortDayLabel(timeline.day)): \(timeline.scheduleLabel)."
         if let note = timeline.dayNote { text += " \(note)." }
         return text

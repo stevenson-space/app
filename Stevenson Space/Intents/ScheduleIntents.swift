@@ -68,7 +68,7 @@ struct GetScheduleIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<[ScheduleBlockEntity]> & ProvidesDialog & ShowsSnippetView {
         let context = try IntentScheduleContext()
         let timeline = context.timeline(on: date)
-        let heading = context.scheduleSummary(timeline)
+        let heading = IntentScheduleContext.scheduleSummary(timeline)
         let emptyMessage: String
         if case .unknownType = timeline.kind {
             emptyMessage = "The schedule is unavailable for this date."
@@ -98,7 +98,7 @@ struct GetScheduleTypeIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let context = try IntentScheduleContext()
         let timeline = context.timeline(on: date)
-        return .result(value: timeline.scheduleLabel, dialog: "\(context.scheduleSummary(timeline))")
+        return .result(value: timeline.scheduleLabel, dialog: "\(IntentScheduleContext.scheduleSummary(timeline))")
     }
 }
 
