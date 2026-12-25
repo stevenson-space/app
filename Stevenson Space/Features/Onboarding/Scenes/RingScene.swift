@@ -15,25 +15,26 @@ struct RingScene: View {
         let moment = RingMoment.now(in: model) ?? .preview(in: model, startingAt: previewStart)
 
         OnboardingPage(height: Self.height) { metrics in
-            VStack(spacing: metrics.unit * 0.012) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(TimeDisplay.countdown(max(moment.end.timeIntervalSince(context.date), 0)))
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remaining = max(moment.end.timeIntervalSince(context.date), 0)
+                VStack(spacing: metrics.unit * 0.012) {
+                    Text(TimeDisplay.countdown(remaining))
                         .font(.system(size: metrics.unit * 0.145, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                         .animation(.snappy, value: context.date)
+                    Text(moment.label)
+                        .font(.system(size: metrics.unit * 0.042))
+                        .foregroundStyle(Color(red: 0.87, green: 0.76, blue: 0.58))
                 }
-                Text(moment.label)
-                    .font(.system(size: metrics.unit * 0.042))
-                    .foregroundStyle(Color(red: 0.87, green: 0.76, blue: 0.58))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(TimeDisplay.spokenDuration(remaining)) \(moment.label)")
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .frame(width: metrics.unit * 0.46)
             .foregroundStyle(.white)
             .arrives(after: 0.25)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(TimeDisplay.spokenDuration(moment.end.timeIntervalSinceNow)) \(moment.label)")
         } words: {
             OnboardingWords(headline: "Every bell,\ncounted down.",
                             detail: "To the second, from first bell to last.")
