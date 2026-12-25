@@ -79,13 +79,14 @@ or on the ID tab if the student asked to add theirs.
 2. **The day** — a bell schedule as curtains of light, one per period. Drag
    across it to read each period's times, which it first does by itself; tap
    another schedule to see it move.
-3. **The ID** — an invented barcode that a finger can scan, and an offer to
-   open the ID tab at the end.
+3. **The ID** — an invented barcode that the beam reads once by itself, or a
+   finger can scan, and an offer to open the ID tab at the end.
 4. **Lunch** — tap the world for 4th, 5th or 6th, then how much of it is lunch
    and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
    saved as it is chosen.
 5. **Classes** — tap a subject or type a name, and the light forms its emoji.
-   The next class follows by itself. Rooms are optional, and any class can wait.
+   The next class follows by itself, as the button fills up to show. Rooms are
+   optional, and any class can wait.
 6. **The Lock Screen** — a class of the student's own counting down as an
    alert drops in, and the choice to turn alerts on.
 
