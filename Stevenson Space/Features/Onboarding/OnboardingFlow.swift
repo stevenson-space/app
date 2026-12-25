@@ -62,7 +62,9 @@ final class OnboardingFlow {
     // MARK: - Swiping between scenes
 
     func drag(by fraction: Double) {
-        guard isOpen, !isLeaving, let neighbor = neighbor(toward: fraction) else {
+        // Back to where it began, or past it: let go of the scene it was heading for.
+        if drag != 0, drag * fraction <= 0 { stage.show(form(of: scene)) }
+        guard fraction != 0, isOpen, !isLeaving, let neighbor = neighbor(toward: fraction) else {
             drag = 0
             return
         }

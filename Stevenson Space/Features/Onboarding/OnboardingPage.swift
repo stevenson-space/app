@@ -28,6 +28,9 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
     /// The scene this page is for, kept while it fades out after another's.
     @State private var scene: OnboardingScene?
+    /// These go back to false however a drag ends, even if the system cuts it off.
+    @GestureState private var isTurning = false
+    @GestureState private var isTouching = false
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
@@ -56,6 +59,10 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
         .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
         .offset(x: isCurrent ? flow.drag * 70 : 0)
         .onAppear { scene = flow.scene }
+        .onChange(of: isTurning) {
+            // Settles a page whose drag was cut off. One that ended already has.
+            if !isTurning { flow.endDrag(predicted: 0) }
+        }
     }
 
     private var isCurrent: Bool { scene == nil || scene == flow.scene }
@@ -69,11 +76,16 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
                 .simultaneousGesture(touch(in: geometry, metrics: metrics))
+                .onChange(of: isTouching) {
+                    if !isTouching { liftTouch(metrics) }
+                }
         }
         .frame(minHeight: isSideways ? 0 : 150, maxHeight: .infinity)
         .onGeometryChange(for: CGRect.self) { geometry in
             geometry.frame(in: .global)
         } action: { frame in
+            // A page on its way out has no say in where the light goes.
+            guard isCurrent else { return }
             flow.stage.place(in: frame, unit: StageMetrics(size: frame.size, height: height).unit,
                              darkBelow: isSideways ? nil : frame.maxY)
         }
@@ -100,6 +112,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
     private var pageTurn: some Gesture {
         DragGesture(minimumDistance: 16)
+            .updating($isTurning) { _, isTurning, _ in isTurning = true }
             .onChanged { value in
                 // A drag that sets off up or down isn't turning the page.
                 guard flow.drag != 0 || abs(value.translation.width) > abs(value.translation.height) else { return }
@@ -111,15 +124,18 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     /// The light feels the finger wherever it is on the stage.
     private func touch(in geometry: GeometryProxy, metrics: StageMetrics) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, isTouching, _ in isTouching = true }
             .onChanged { value in
                 let frame = geometry.frame(in: .global)
                 flow.stage.setTouch(value.location)
                 stageTouch?(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
             }
-            .onEnded { _ in
-                flow.stage.setTouch(nil)
-                stageTouch?(nil, metrics)
-            }
+            .onEnded { _ in liftTouch(metrics) }
+    }
+
+    private func liftTouch(_ metrics: StageMetrics) {
+        flow.stage.setTouch(nil)
+        stageTouch?(nil, metrics)
     }
 }
 
