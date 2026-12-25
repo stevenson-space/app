@@ -37,7 +37,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
-    /// Whether a sideways drag moves to the neighbouring scene.
+    /// Whether a sideways drag moves to the neighbouring scene. On the light it
+    /// does so only if the scene has no use for the touch itself.
     var turnsPages = true
     /// Whether to keep the main button at one height, with room under it for a
     /// second one, so that it never moves from scene to scene.
@@ -81,14 +82,17 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     private var stage: some View {
         GeometryReader { geometry in
             let metrics = StageMetrics(size: geometry.size, height: height)
-            overlay(metrics)
+            // One stack, so that no layer takes the touches of those under it.
+            ZStack { overlay(metrics) }
                 // Labels on the light can't outgrow it. The words below say it all.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
                 .simultaneousGesture(touch(in: geometry, metrics: metrics))
                 .onChange(of: isTouching) {
-                    if !isTouching { liftTouch(metrics) }
+                    guard !isTouching else { return }
+                    liftTouch(metrics)
+                    flow.endDrag(predicted: 0)
                 }
         }
         .frame(minHeight: isSideways ? 0 : 150, maxHeight: .infinity)
@@ -129,12 +133,14 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     private var pageTurn: some Gesture {
         DragGesture(minimumDistance: 16)
             .updating($isTurning) { _, isTurning, _ in isTurning = true }
-            .onChanged { value in
-                // A drag that sets off up or down isn't turning the page.
-                guard flow.drag != 0 || abs(value.translation.width) > abs(value.translation.height) else { return }
-                flow.drag(by: value.translation.width / 340)
-            }
+            .onChanged { turnPage(value: $0) }
             .onEnded { flow.endDrag(predicted: $0.predictedEndTranslation.width / 340) }
+    }
+
+    private func turnPage(value: DragGesture.Value) {
+        // A drag that sets off up or down isn't turning the page.
+        guard flow.drag != 0 || abs(value.translation.width) > abs(value.translation.height) else { return }
+        flow.drag(by: value.translation.width / 340)
     }
 
     /// The light feels the finger wherever it is on the stage.
@@ -144,9 +150,16 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
             .onChanged { value in
                 let frame = geometry.frame(in: .global)
                 flow.stage.setTouch(value.location)
-                stageTouch?(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
+                if let stageTouch {
+                    stageTouch(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
+                } else if turnsPages, !scrolls, flow.drag != 0 || abs(value.translation.width) > 16 {
+                    turnPage(value: value)
+                }
             }
-            .onEnded { _ in liftTouch(metrics) }
+            .onEnded { value in
+                liftTouch(metrics)
+                flow.endDrag(predicted: value.predictedEndTranslation.width / 340)
+            }
     }
 
     private func liftTouch(_ metrics: StageMetrics) {
