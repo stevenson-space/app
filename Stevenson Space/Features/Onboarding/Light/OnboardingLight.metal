@@ -13,7 +13,7 @@ using namespace metal;
 struct Uniforms {
     float4 view;       // width, height (px), time, sprite scale
     float4 stage;      // centre x, centre y (px, y down), unit (px), brightness
-    float4 camera;     // yaw, pitch, still (reduce motion), mote count
+    float4 camera;     // yaw, pitch, still (reduce motion), _
     float4 morph;      // from, to, mix, stars
     float4 ring;       // progress, seconds since the strike, tint mix, overall light
     float4 ringTint;   // rgb
@@ -30,7 +30,7 @@ struct Uniforms {
 
 struct GlyphPoint {
     packed_float2 position;
-    uchar4 color;      // alpha 0: lit in the light's own gold
+    uchar4 color;      // alpha: how near it is to an edge in the picture
 };
 
 enum Form : int {
@@ -153,13 +153,15 @@ static Mote ring(Seed m, constant Uniforms &u) {
     const float R = .285;
     float t = u.view.z, a = m.a * TAU, hot;
     float progress = u.ring.x, since = u.ring.y;
+    // Landing on Home, the weave pulls tight into the dial's own flat ring.
+    float settled = u.ring.z * ramp(.75, 1.6, since);
     Mote o;
     if (m.d < .60) {
         float strand = floor(m.b * 6.);
         float twist = strand * TAU / 6. + 4. * a + t * (.55 + .1 * strand);
         float n = noise(float3(cos(a) * 1.7, sin(a) * 1.7, t * .22 + strand * 3.));
-        float rho = (.010 + .034 * n * n) * (1. + .25 * sin(3. * a - t));
-        float r = R + rho * cos(twist) + (m.c - .5) * .0035;
+        float rho = (.010 + .034 * n * n) * (1. + .25 * sin(3. * a - t)) * (1. - settled);
+        float r = R + rho * cos(twist) + (m.c - .5) * mix(.0035, .032, settled);
         o.p = float3(r * sin(a), r * cos(a), rho * sin(twist) * 1.7);
         hot = .42 + .40 * n + .25 * cos(twist);
         o.size = 1.35;
@@ -191,8 +193,9 @@ static Mote ring(Seed m, constant Uniforms &u) {
     float head = exp(-abs(ahead) * 26.) * lit;
     if (m.d >= .60) {
         lit = mix(ramp(-.05, .03, ahead) * ramp(0., .07, turn), 1., ramp(.985, 1., progress));
+        o.light *= 1. - settled;
     }
-    float heat = clamp(hot + .55 * head, 0., 1.);
+    float heat = mix(clamp(hot + .55 * head, 0., 1.), .5, settled);
     o.c = mix(gold(heat), tinted(u.ringTint.rgb, heat), u.ring.z);
     o.light *= mix(.13, 1., lit) * (1. + 1.4 * head);
 
@@ -352,8 +355,7 @@ static Mote worlds(Seed m, constant Uniforms &u) {
 /// A class before it has a name: a world with nothing on it yet.
 static Mote world(Seed m, constant Uniforms &u) {
     float t = u.view.z;
-    float y = 1. - 2. * (float(m.id) + .5) / u.camera.w, r = sqrt(max(1. - y * y, 0.));
-    float a = float(m.id) * 2.39996323;
+    float y = 1. - 2. * m.a, r = sqrt(max(1. - y * y, 0.)), a = m.b * TAU;
     float3 n = float3(r * cos(a), y, r * sin(a));
     float surface = noise(n * 2. + float3(0., t * .25, 0.)) * .6
                   + noise(n * 4.8 - t * .2) * .3 + noise(n * 10.) * .13;
@@ -380,12 +382,17 @@ static Mote glyph(Seed m, constant Uniforms &u, const device GlyphPoint *points,
         o.light = .55;
         o.size = 1.35;
     } else {
-        // Brighter parts stand forward, so the picture has some depth to it.
+        // Cut from a slab, brighter parts forward, and swung round from the
+        // moment it catches light.
+        float since = u.lunchHalf.y < 0. ? u.view.z : u.lunchHalf.y;
         o.p = float3(at * .50 + float2(0., .02),
-                     (color.r + color.g + color.b - 1.2) * .045 + (m.c - .5) * .02);
-        o.p.z += .012 * sin(u.view.z * 1.4 + o.p.x * 18.);
+                     (color.r + color.g + color.b - 1.2) * .045 + (m.c - .5) * .075);
+        o.p.xz = rotate(u.camera.z > .5 ? .2 : .62 * cos(since * 1.45), o.p.xz);
+        // Its edges hold the light, and a gleam crosses it now and then.
+        float edge = float(g.color.a) / 255.;
+        float gleam = at.x * .8 + at.y * .6 + 1.3 - 2.6 * fract(since * .36);
         o.c = color * color * 1.25 + color * .18;
-        o.light = .62;
+        o.light = mix(.40, .92, edge) * (1. + 1.1 * exp(-gleam * gleam / .018));
         o.size = 1.45;
     }
     return o;

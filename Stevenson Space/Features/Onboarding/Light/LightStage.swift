@@ -197,6 +197,8 @@ final class LightStage {
     private var focus = Sprung(0, duration: 0.25)
     private var picked = Sprung(0, duration: 0.35)
     private var scan = Sprung(0, duration: 0.3)
+    /// Where the beam is in its sweep, as an angle.
+    private var scanPhase = 0.0
     private var lunch = [Sprung](repeating: Sprung(0, duration: 0.9, bounce: 0.12), count: 3)
     private var split = Sprung(0, duration: 0.7, bounce: 0.2)
     private var litHalf: Float = 0
@@ -292,6 +294,11 @@ final class LightStage {
         if !isStill { alertedAt = time }
     }
 
+    /// A place in stage units, in the light view's points.
+    func point(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: centerX.value + x * unit.value, y: centerY.value - y * unit.value)
+    }
+
     func setTouch(_ point: CGPoint?) {
         touch = point
         if let point { touchPoint = point }
@@ -336,11 +343,16 @@ final class LightStage {
             let total = max(ringSpan.end.timeIntervalSince(ringSpan.start), 1)
             ringProgress.target = min(max(Date().timeIntervalSince(ringSpan.start) / total, 0), 1)
         }
-        // The beam sweeps by itself until a finger takes it.
+        // The beam sweeps by itself until a finger takes it, then carries on
+        // from there, the way the finger was going.
         if let touch, form.to == .code, unit.value > 0 {
-            scan.target = min(max((centerY.value - touch.y) / unit.value, -0.19), 0.19)
+            let height = min(max((centerY.value - touch.y) / unit.value, -0.19), 0.19)
+            let phase = acos(min(max(-height / 0.17, -1), 1))
+            if height != scan.target { scanPhase = height > scan.target ? phase : -phase }
+            scan.target = height
         } else {
-            scan.target = isStill ? -0.04 : -0.17 * cos(time * 1.3)
+            scanPhase += delta * 1.3
+            scan.target = isStill ? -0.04 : -0.17 * cos(scanPhase)
         }
         for path in Self.springs { self[keyPath: path].advance(by: delta) }
         for index in lunch.indices { lunch[index].advance(by: delta) }
@@ -362,7 +374,7 @@ final class LightStage {
         }
     }
 
-    func uniforms(size: CGSize, scale: Double, motes: Int, brightness: Double) -> LightUniforms {
+    func uniforms(size: CGSize, scale: Double, brightness: Double) -> LightUniforms {
         // Still pictures show the same instant every time.
         let clock = isStill ? 4 : time
         let progress = form.progress
@@ -377,7 +389,7 @@ final class LightStage {
         var uniforms = LightUniforms()
         uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
         uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
-        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, Float(motes))
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, 0)
         uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
         uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
                               Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))

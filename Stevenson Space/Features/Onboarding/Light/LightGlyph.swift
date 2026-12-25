@@ -7,6 +7,7 @@ nonisolated struct LightGlyphPoint: Sendable {
     /// Fractions of the glyph's square from its centre, y up.
     var x: Float
     var y: Float
+    /// Its colour, then how near it is to an edge in the picture.
     var color: SIMD4<UInt8>
 }
 
@@ -32,6 +33,19 @@ extension LightForm.Glyph {
         let inked = (0..<side * side).filter { pixels[$0 * 4 + 3] > 110 }
         guard !inked.isEmpty else { return [LightGlyphPoint](repeating: .init(x: 0, y: 0, color: .zero), count: count) }
 
+        // How sharply the ink or its colour changes a few pixels to either side.
+        func edge(at pixel: Int) -> UInt8 {
+            let (x, y, reach) = (pixel % side, pixel / side, 4)
+            guard x >= reach, y >= reach, x < side - reach, y < side - reach else { return 255 }
+            var sharpest = 0
+            for other in [pixel - reach, pixel + reach, pixel - reach * side, pixel + reach * side] {
+                if pixels[other * 4 + 3] <= 110 { return 255 }
+                let change = (0..<3).reduce(0) { $0 + abs(Int(pixels[pixel * 4 + $1]) - Int(pixels[other * 4 + $1])) }
+                sharpest = max(sharpest, change)
+            }
+            return UInt8(min(sharpest * 2, 255))
+        }
+
         // Seeded, so a glyph always has the same grain.
         var state: UInt64 = 7
         func random() -> Float {
@@ -44,7 +58,7 @@ extension LightForm.Glyph {
             // The first row of a bitmap context is the top of the picture.
             let y = 0.5 - (Float(pixel / side) + random()) / Float(side)
             return LightGlyphPoint(x: x, y: y, color: SIMD4(
-                pixels[pixel * 4], pixels[pixel * 4 + 1], pixels[pixel * 4 + 2], 255))
+                pixels[pixel * 4], pixels[pixel * 4 + 1], pixels[pixel * 4 + 2], edge(at: pixel)))
         }
     }
 

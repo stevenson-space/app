@@ -114,7 +114,7 @@ final class LightRenderer: NSObject, MTKViewDelegate {
         let motes = eases ? Self.moteCount / 2 : Self.moteCount
 
         var uniforms = stage.uniforms(size: size, scale: size.width / view.bounds.width,
-                                      motes: motes, brightness: eases ? 1.7 : 1)
+                                      brightness: eases ? 1.7 : 1)
         let length = MemoryLayout<LightUniforms>.stride
         let segments = stage.segments
 
