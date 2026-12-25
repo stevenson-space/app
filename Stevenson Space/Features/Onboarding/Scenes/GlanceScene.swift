@@ -27,7 +27,7 @@ struct GlanceScene: View {
         } words: {
             VStack(spacing: 18) {
                 OnboardingWords(headline: "One glance,\nand you know.",
-                                detail: "Hold your Lock Screen to add it,\nor let an alert find you first.")
+                                detail: "Add the widget to your Lock Screen,\nor let an alert find you first.")
                 if !alertsAreOn, !model.notificationAuthDenied {
                     alertChoices
                         .arrives(after: 0.85)
@@ -52,7 +52,7 @@ struct GlanceScene: View {
                         .disabled(isAsking)
                 }
             }
-            .arrives(after: 0.95)
+            .arrives(after: 0.5)
         }
         .task { await model.refreshNotificationAuthorization() }
         .task {
@@ -75,24 +75,30 @@ struct GlanceScene: View {
     }
 
     @ViewBuilder private var alertButtons: some View {
-        alertButton("Before each bell", symbol: "bell.fill", isOn: $beforeBell)
-        alertButton("Before special days", symbol: "moon.fill", isOn: $nightBefore)
+        alertButton("Before each bell", isOn: $beforeBell)
+        alertButton("Before special days", isOn: $nightBefore)
     }
 
-    private func alertButton(_ title: String, symbol: String, isOn: Binding<Bool>) -> some View {
+    /// Dark whether it is on or off, so that only the button below is filled.
+    private func alertButton(_ title: String, isOn: Binding<Bool>) -> some View {
         Button {
             isOn.wrappedValue.toggle()
             flow.feel.tick()
         } label: {
-            Label(title, systemImage: isOn.wrappedValue ? "checkmark" : symbol)
-                .font(.footnote.weight(.semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .frame(minHeight: 44)
+            HStack(spacing: 6) {
+                Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn.wrappedValue ? Color(red: 0.55, green: 0.80, blue: 1) : .white.opacity(0.6))
+                    .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                Text(title)
+            }
+            .font(.footnote.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
         }
-        .buttonStyle(OnboardingChoiceStyle(isSelected: isOn.wrappedValue))
+        .buttonStyle(OnboardingChoiceStyle())
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
@@ -146,7 +152,7 @@ struct GlanceScene: View {
                     .font(.system(size: unit * 0.19, weight: .medium, design: .rounded))
                     .monospacedDigit()
             }
-            .position(metrics.point(0, 0.215))
+            .position(metrics.point(0, 0.222))
 
             // Worded and ordered as the Lock Screen widget is.
             TimelineView(.periodic(from: arrival, by: 1)) { context in
@@ -166,13 +172,13 @@ struct GlanceScene: View {
                 .lineLimit(1)
                 .frame(width: unit * 0.46, alignment: .leading)
             }
-            .position(metrics.point(0, 0.006))
+            .position(metrics.point(0, -0.006))
 
             banner(sample.alert, unit: unit)
                 .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
                 .offset(y: hasAlert || reduceMotion ? 0 : -unit * 0.10)
                 .opacity(hasAlert ? 1 : 0)
-                .position(metrics.point(0, -0.18))
+                .position(metrics.point(0, -0.205))
         }
         .foregroundStyle(.white)
         .accessibilityElement(children: .ignore)
@@ -205,7 +211,7 @@ struct GlanceScene: View {
             Spacer(minLength: 0)
         }
         .padding(unit * 0.026)
-        .frame(width: unit * 0.55)
+        .frame(width: unit * 0.53)
         .background(Color(red: 0.17, green: 0.21, blue: 0.32).opacity(0.85),
                     in: .rect(cornerRadius: unit * 0.052, style: .continuous))
         .overlay {
