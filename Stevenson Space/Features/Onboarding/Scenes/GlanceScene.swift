@@ -148,28 +148,25 @@ struct GlanceScene: View {
             }
             .position(metrics.point(0, 0.215))
 
+            // Worded and ordered as the Lock Screen widget is.
             TimelineView(.periodic(from: arrival, by: 1)) { context in
                 let remaining = max(lead - context.date.timeIntervalSince(arrival), 0)
-                let length = max(sample.block.end.timeIntervalSince(sample.block.start), 1)
                 VStack(alignment: .leading, spacing: unit * 0.008) {
-                    Text("\(sample.block.displayName) ends in")
+                    Text("Period ends in")
                         .font(.system(size: unit * 0.035, weight: .semibold))
                         .foregroundStyle(Color(red: 0.74, green: 0.82, blue: 1))
-                        .lineLimit(1)
                     Text(TimeDisplay.countdown(remaining))
                         .font(.system(size: unit * 0.08, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                         .animation(reduceMotion ? nil : .snappy, value: context.date)
-                    Capsule().fill(.white.opacity(0.2))
-                        .overlay(alignment: .leading) {
-                            Capsule().scaleEffect(x: 1 - remaining / length, anchor: .leading)
-                        }
-                        .frame(height: unit * 0.014)
+                    Text(sample.block.displayName)
+                        .font(.system(size: unit * 0.038, weight: .semibold))
                 }
+                .lineLimit(1)
                 .frame(width: unit * 0.46, alignment: .leading)
             }
-            .position(metrics.point(0, 0.02))
+            .position(metrics.point(0, 0.006))
 
             banner(sample.alert, unit: unit)
                 .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
