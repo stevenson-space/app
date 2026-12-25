@@ -12,7 +12,7 @@ nonisolated enum LightForm: Hashable, Sendable {
     /// The barcode, once it has been read.
     case tick
     case emoji(String)
-    case phone
+    case phone, controls, voice, bell, tiles
 
     /// Matches `Form` in OnboardingLight.metal.
     var index: Float {
@@ -27,6 +27,10 @@ nonisolated enum LightForm: Hashable, Sendable {
         case .world: 7
         case .emoji: 8
         case .phone: 9
+        case .controls: 10
+        case .voice: 11
+        case .bell: 12
+        case .tiles: 13
         }
     }
 
@@ -36,12 +40,13 @@ nonisolated enum LightForm: Hashable, Sendable {
         case .digit(let text): Glyph(text: text, kind: .digit)
         case .tick: Glyph(text: "", kind: .tick)
         case .emoji(let text): Glyph(text: text, kind: .emoji)
+        case .bell: Glyph(text: "bell.fill", kind: .symbol)
         default: nil
         }
     }
 
     struct Glyph: Hashable {
-        enum Kind { case digit, tick, emoji }
+        enum Kind { case digit, tick, emoji, symbol }
 
         let text: String
         let kind: Kind
@@ -52,8 +57,9 @@ nonisolated enum LightForm: Hashable, Sendable {
         switch self {
         case .day: (0.35, 0.6)
         case .phone: (0.45, 0.4)
-        // Its numbers are laid over the light, and have to stay on it.
-        case .lunch: (0.1, 0.12)
+        case .bell, .voice: (0.6, 0.4)
+        // These have labels laid over the light, which have to stay on it.
+        case .lunch, .controls, .tiles: (0.1, 0.12)
         case .digit, .tick, .point: (0.5, 0.5)
         default: (1, 1)
         }
@@ -81,6 +87,8 @@ struct LightUniforms {
     var code = SIMD4<Float>()
     var lunch = SIMD4<Float>()
     var lunchHalf = SIMD4<Float>()
+    var pulse = SIMD4<Float>()
+    var voice = SIMD4<Float>()
     var touch = SIMD4<Float>()
     var fade = SIMD4<Float>()
     var bars = SIMD4<UInt32>()
@@ -188,7 +196,10 @@ final class LightStage {
     private var struckAt: Double?
     private var litAt: Double?
     private var swungAt: Double?
-    private var alertedAt: Double?
+    private var pulsedAt: Double?
+    private var pulsePoint = SIMD2<Float>()
+    private var pulseForm = LightForm.dust
+    private var swungBellAt: Double?
 
     private var centerX = Sprung(0, duration: 0.7)
     private var centerY = Sprung(0, duration: 0.7)
@@ -211,6 +222,8 @@ final class LightStage {
     private var lunch = [Sprung](repeating: Sprung(0, duration: 0.9, bounce: 0.12), count: 3)
     private var split = Sprung(0, duration: 0.7, bounce: 0.2)
     private var litHalf: Float = 0
+    private var loudness = Sprung(0, duration: 0.3)
+    private var answer = Sprung(0, duration: 0.6)
     private var touchPoint = CGPoint.zero
     private var push = Sprung(0, duration: 0.45)
     private var tilt = SIMD2<Double>()
@@ -304,9 +317,23 @@ final class LightStage {
         if form.to.glyph?.kind != .emoji { swungAt = time }
     }
 
-    /// Ripples the light round the phone, as an alert drops in.
-    func alert() {
-        if !isStill { alertedAt = time }
+    /// Sends a ripple out through the light, from a place in stage units.
+    func pulse(from x: Float, _ y: Float) {
+        guard !isStill else { return }
+        pulsedAt = time
+        pulsePoint = SIMD2(x, y)
+        pulseForm = form.to
+    }
+
+    /// How loudly the voice speaks, and whether it is the one that answers.
+    func speak(_ loudness: Double, answering: Bool) {
+        self.loudness.target = loudness
+        answer.target = answering ? 1 : 0
+    }
+
+    /// Sets the bell swinging.
+    func swingBell() {
+        if !isStill { swungBellAt = time }
     }
 
     /// A place in stage units, in the light view's points.
@@ -382,7 +409,7 @@ final class LightStage {
 
     private static let springs: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
         \.centerX, \.centerY, \.unit, \.darkBelow, \.light, \.stars, \.darkness, \.ringTintMix,
-        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.push,
+        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.loudness, \.answer, \.push,
     ]
 
     var fromGlyph: LightForm.Glyph? { form.from.glyph }
@@ -421,8 +448,10 @@ final class LightStage {
         uniforms.code.x = Float(scan.value)
         let chosen = lunch.map { Float(max($0.value, 0)) }
         uniforms.lunch = SIMD4(chosen[0], chosen[1], chosen[2], Float(max(split.value, 0)))
-        uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), Float(since(alertedAt) ?? -1),
-                                   Float(time - (swungAt ?? 0)))
+        uniforms.lunchHalf = SIMD4(litHalf, Float(since(litAt) ?? -1), 0, Float(time - (swungAt ?? 0)))
+        uniforms.pulse = SIMD4(pulsePoint.x, pulsePoint.y, Float(since(pulsedAt) ?? -1), Float(pulseForm.index))
+        uniforms.voice = SIMD4(Float(max(loudness.value, 0)), Float(min(max(answer.value, 0), 1)),
+                               Float(since(swungBellAt) ?? -1), 0)
         uniforms.touch = SIMD4(Float(touchPoint.x * scale), Float(touchPoint.y * scale), Float(max(push.value, 0)),
                                Float(max(unitPixels * 0.17, 1)))
         let dark = darkBelow.value * scale

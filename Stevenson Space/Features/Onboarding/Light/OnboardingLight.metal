@@ -22,7 +22,9 @@ struct Uniforms {
     float4 dayTo;      // rgb
     float4 code;       // scan height, _, _, _
     float4 lunch;      // chosen weight of 4th, 5th, 6th, split
-    float4 lunchHalf;  // lit half (-1 A, 1 B, 0 both), seconds since a class lit, seconds since the alert (< 0 none), seconds a picture has been turning
+    float4 lunchHalf;  // lit half (-1 A, 1 B, 0 both), seconds since a class lit, _, seconds a picture has been turning
+    float4 pulse;      // where it set out from (x, y), seconds since (< 0 none), the form it set out through
+    float4 voice;      // how loud it is, 0 asking to 1 answering, seconds since the bell swung (< 0 none), _
     float4 touch;      // x, y (px, y down), strength, radius (px)
     float4 fade;       // full light above (px), dark below (px), amount, reveal radius (px, < 0 none)
     uint4 bars;        // 95 barcode modules
@@ -35,7 +37,7 @@ struct GlyphPoint {
 
 enum Form : int {
     formDust = 0, formPoint, formDigit, formRing, formDay, formCode,
-    formLunch, formWorld, formEmoji, formPhone
+    formLunch, formWorld, formEmoji, formPhone, formControls, formVoice, formBell, formTiles
 };
 
 constant float TAU = 6.2831853;
@@ -126,6 +128,11 @@ static float3 ice(float h) {
 static float3 leaf(float h) {
     float3 c = mix(float3(.0, .20, .09), float3(.10, .86, .42), ramp(0., .5, h));
     return mix(c, float3(1.05, 1.5, 1.2), ramp(.55, 1., h));
+}
+
+static float3 violet(float h) {
+    float3 c = mix(float3(.12, .03, .42), float3(.56, .30, 1.), ramp(0., .5, h));
+    return mix(c, float3(1.3, 1.15, 1.6), ramp(.55, 1., h));
 }
 
 static float3 tinted(float3 tint, float h) {
@@ -428,10 +435,17 @@ static float2 outline(float along, float2 size, float r, thread float2 &normal) 
     return float2(-q.x + d, size.y);
 }
 
-/// The Lock Screen: light that runs round the edge of a phone, and jumps where
-/// an alert's ripple crosses it.
+/// How strongly the last pulse is passing a place.
+static float crossing(float2 at, constant Uniforms &u) {
+    float since = u.pulse.z;
+    if (since < 0.) return 0.;
+    float d = (length(at - u.pulse.xy) - since * .75) / .09;
+    return exp(-since * 2.2) * exp(-d * d);
+}
+
+/// Light that runs round the edge of a phone, and jumps where a pulse crosses it.
 static Mote phone(Seed m, constant Uniforms &u) {
-    float t = u.view.z, since = u.lunchHalf.z;
+    float t = u.view.z;
     float2 normal;
     float3 q = float3(outline(m.a, float2(.300, .60), .095, normal), 0.);
     q.y -= .215;
@@ -440,7 +454,7 @@ static Mote phone(Seed m, constant Uniforms &u) {
     Mote o;
     if (m.d < .66) {
         float strand = floor(m.b * 4.);
-        float twist = strand * TAU / 4. + m.a * TAU * 13. + t * (.8 + .15 * strand);
+        float twist = strand * TAU / 4. + m.a * TAU * 13. + t * .9;
         float n = noise(float3(q.xy * 4., t * .25 + strand * 2.));
         float rho = .004 + .013 * n;
         o.p = q + float3(normal * (rho * cos(twist) + (m.c - .5) * .002), rho * sin(twist) * 1.8);
@@ -460,12 +474,154 @@ static Mote phone(Seed m, constant Uniforms &u) {
         o.size = 1.7;
         o.light = .8 * (1. - life) * ramp(0., .1, life);
     }
-    float crossing = (length(q.xy - float2(0., .10)) - since * .75) / .09;
-    float ripple = since < 0. ? 0. : exp(-since * 2.2) * exp(-crossing * crossing);
+    float ripple = crossing(q.xy, u);
     hot += .7 * ripple;
     o.light *= (1. + 2. * ripple) * ramp(-.44, -.10, o.p.y);
     o.p.xy += normal * .022 * ripple;
     o.c = ice(clamp(hot, 0., 1.));
+    return o;
+}
+
+/// Three round controls: a woven rim each, with light adrift inside it.
+static Mote controls(Seed m, constant Uniforms &u) {
+    const float R = .112;
+    float t = u.view.z, which = float(m.id % 3u), a = m.a * TAU;
+    float2 centre = float2((which - 1.) * .285, 0.);
+    float run = exp(-fract(m.a - t * .16 + which * .33) * 5.);
+    float r, z, hot;
+    Mote o;
+    if (m.d < .60) {
+        float strand = floor(m.b * 4.);
+        float twist = strand * TAU / 4. + 9. * a + t * .9;
+        float n = noise(float3(cos(a) * 1.6 + which * 5., sin(a) * 1.6, t * .3 + strand * 2.));
+        float rho = .002 + .009 * n;
+        r = R + rho * cos(twist) + (m.c - .5) * .002;
+        z = rho * sin(twist) * 1.8;
+        hot = .34 + .25 * n + .42 * run;
+        o.size = 1.3;
+        o.light = .55 + .8 * run;
+    } else if (m.d < .90) {
+        r = R * .93 * sqrt(m.c);
+        a += t * (.35 - .25 * m.c) + which;
+        float n = noise(float3(r * sin(a) * 22., r * cos(a) * 22., t * .4 + which * 4.));
+        z = (m.b - .5) * .05;
+        hot = .08 + .34 * n;
+        o.size = 1.25;
+        o.light = .10 + .34 * n * n;
+    } else {
+        float life = fract(t / (2.2 + 2. * m.b) + m.c);
+        r = R + .01 + .13 * life * (.4 + m.b);
+        a += life * .6;
+        z = (m.b - .5) * .25 * life;
+        hot = .8;
+        o.size = 1.7;
+        o.light = .8 * (1. - life) * ramp(0., .1, life);
+    }
+    float2 way = float2(sin(a), cos(a));
+    o.p = float3(centre + way * r, z);
+    float ripple = crossing(o.p.xy, u);
+    o.p.xy += way * .030 * ripple;
+    o.light *= 1. + 2.2 * ripple;
+    o.c = leaf(clamp(hot + .6 * ripple, 0., 1.));
+    return o;
+}
+
+/// A voice: ribbons that swell as it speaks, cool while it asks and violet
+/// while it answers.
+static Mote voice(Seed m, constant Uniforms &u) {
+    float t = u.view.z, loud = u.voice.x, answer = u.voice.y;
+    float x = (m.a - .5) * .94;
+    float edge = cos(x / .94 * M_PI_F), reach = edge * sqrt(edge);
+    float strand = floor(m.b * 8.);
+    // Louder and softer by the syllable, and each ribbon on its own.
+    float syllable = mix(.55, 1.35, noise(float2(t * 4.6, strand * .37)));
+    float height = reach * (.010 + .165 * loud * syllable) * (1. - .085 * strand);
+    float wave = sin(x * (9. + 1.5 * strand) + t * (2.4 + .45 * strand) + strand * 1.9) * .72
+               + sin(x * (21. - strand) - t * (3.6 + .3 * strand) + strand) * .28;
+    float hot;
+    Mote o;
+    if (m.d < .80) {
+        o.p = float3(x, height * wave + (m.c - .5) * .0035,
+                     .10 * reach * cos(x * 7. + t * 1.3 + strand));
+        hot = .30 + .34 * abs(wave) * loud + .24 * reach;
+        o.size = 1.3;
+        o.light = (.22 + .62 * reach) * (.7 + .5 * loud);
+    } else if (m.d < .94) {
+        // The mist the ribbons move through.
+        float e = pow(m.c, 1.8);
+        o.p = float3(x, height * wave * (1. - e) + (step(.5, fract(m.b * 8.)) * 2. - 1.) * e * (.03 + .16 * loud) * reach, 0.);
+        hot = .30 * (1. - e);
+        o.size = 1.25;
+        o.light = .34 * (1. - e) * reach;
+    } else {
+        float life = fract(t / (1.8 + 2. * m.b) + m.c);
+        o.p = float3(x, height * wave + (m.c > .5 ? 1. : -1.) * life * (.05 + .20 * loud), (m.b - .5) * .3 * life);
+        hot = .8;
+        o.size = 1.7;
+        o.light = .85 * (1. - life) * ramp(0., .1, life) * reach;
+    }
+    float ripple = crossing(o.p.xy, u);
+    o.light *= 1. + 1.5 * ripple;
+    hot = clamp(hot + .4 * ripple, 0., 1.);
+    o.c = mix(ice(hot), mix(violet(hot), ice(hot), strand / 14.), answer);
+    return o;
+}
+
+/// How far the bell has swung. It hangs from its top and slowly comes to rest.
+static float swing(float since) {
+    return since < 0. ? 0. : .42 * exp(-since * .62) * sin(since * TAU / 1.25);
+}
+
+/// The bell, with its clapper a beat behind it.
+static Mote bell(Seed m, constant Uniforms &u, const device GlyphPoint *points) {
+    Mote o = glyph(m, u, points, true);
+    float since = u.voice.z;
+    bool isClapper = points[m.id].position[1] < -.315;
+    float angle = isClapper ? 1.5 * swing(max(since - .11, -1.)) : swing(since);
+    if (u.camera.z < .5) angle += .03 * sin(u.view.z * 1.3);
+    float2 pivot = float2(0., .25);
+    o.p.xy = pivot + rotate(angle, o.p.xy - pivot);
+    o.p.xy = o.p.xy * .76 + float2(0., .155);
+    o.light *= 1. + .8 * exp(-max(since, 0.) * 1.4) * step(0., since);
+    return o;
+}
+
+/// Everything at once: four tiles, each edged in the colour of its own scene.
+static Mote tiles(Seed m, constant Uniforms &u) {
+    float t = u.view.z;
+    uint which = m.id % 4u;
+    float2 centre = float2(which % 2u == 0u ? -.222 : .222, which < 2u ? .197 : -.197), normal;
+    float3 q = float3(centre + outline(m.a, float2(.207, .181), .052, normal), 0.);
+    float run = exp(-fract(m.a - t * .13 + float(which) * .25) * 5.);
+    float hot;
+    Mote o;
+    if (m.d < .70) {
+        float strand = floor(m.b * 3.);
+        float twist = strand * TAU / 3. + m.a * TAU * 11. + t * .9;
+        float n = noise(float3(q.xy * 5., t * .25 + strand * 2.));
+        float rho = .0015 + .0065 * n;
+        o.p = q + float3(normal * (rho * cos(twist) + (m.c - .5) * .002), rho * sin(twist) * 1.8);
+        hot = .32 + .25 * n + .45 * run;
+        o.size = 1.3;
+        o.light = .50 + .9 * run;
+    } else if (m.d < .92) {
+        float e = pow(m.c, 2.2);
+        o.p = q - float3(normal * .075 * e, 0.);
+        hot = .28 * (1. - e) + .2 * run;
+        o.size = 1.2;
+        o.light = .34 * (1. - e) * (.6 + run);
+    } else {
+        float life = fract(t / (2.4 + 2. * m.b) + m.c);
+        o.p = q + float3(normal * (.01 + .09 * life), (m.b - .5) * .25 * life);
+        hot = .8;
+        o.size = 1.7;
+        o.light = .8 * (1. - life) * ramp(0., .1, life);
+    }
+    float ripple = crossing(q.xy, u);
+    o.p.xy += normal * .012 * ripple;
+    o.light *= 1. + 2. * ripple;
+    hot = clamp(hot + .6 * ripple, 0., 1.);
+    o.c = which == 0u ? ice(hot) : which == 1u ? leaf(hot) : which == 2u ? violet(hot) : gold(hot);
     return o;
 }
 
@@ -496,6 +652,10 @@ static Mote formation(int form, Seed m, constant Uniforms &u, constant float4 *s
         case formWorld: return world(m, u);
         case formEmoji: return glyph(m, u, points, false);
         case formPhone: return phone(m, u);
+        case formControls: return controls(m, u);
+        case formVoice: return voice(m, u);
+        case formBell: return bell(m, u, points);
+        case formTiles: return tiles(m, u);
         default: return dust(m, u);
     }
 }
@@ -592,6 +752,16 @@ vertex ScreenOut screenVertex(uint vid [[vertex_id]]) {
 
 static float gauss(float x, float width) { return exp(-(x / width) * (x / width)); }
 
+/// The colour of a pulse going out through a formation.
+static float3 pulseColor(int form, constant Uniforms &u) {
+    switch (form) {
+        case formControls: return float3(.35, 1., .62);
+        case formVoice: return mix(float3(.25, .60, 1.), float3(.62, .42, 1.), u.voice.y);
+        case formTiles: return float3(.75, .80, 1.);
+        default: return float3(.25, .60, 1.);
+    }
+}
+
 /// Thin cores, shockwaves, beams and haze for one formation.
 static float3 glow(int form, float2 q, constant Uniforms &u) {
     float t = u.view.z, r = length(q);
@@ -646,14 +816,42 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
         case formEmoji:
             return float3(.10, .42, .40) * .11 * exp(-r * 4.4) * haze;
         case formPhone: {
-            float since = u.lunchHalf.z;
             float3 c = float3(.05, .16, .55) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
-            if (since >= 0.) {
-                c += float3(.25, .60, 1.) * .5 * exp(-since * 2.)
-                   * gauss(length(q - float2(0., .10)) - since * .75, .03) * ramp(-.34, .0, q.y);
+            // Its wallpaper: slow curtains of light behind the glass.
+            float2 b = abs(q - float2(0., -.215)) - float2(.205, .505);
+            float inside = ramp(.0, -.05, length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .095);
+            float folds = clouds(float2(q.x * 3.4 + .5 * sin(q.y * 4. + t * .16), q.y * .9 - t * .05));
+            float3 hue = mix(float3(.06, .22, .85), float3(.42, .14, .80), clouds(q * 2.1 + float2(t * .05, 4.)));
+            return c + hue * inside * pow(folds, 2.4) * 1.05 * ramp(-.40, .10, q.y);
+        }
+        case formControls: {
+            float3 c = float3(.03, .34, .17) * .10 * exp(-length(q * float2(.8, 1.4)) * 4.) * haze;
+            for (int i = -1; i <= 1; i++) {
+                float d = length(q - float2(float(i) * .285, 0.));
+                c += float3(.45, 1., .68) * .45 * gauss(d - .112, .0015);
+                c += float3(.04, .40, .20) * .16 * ramp(.112, .02, d);
             }
             return c;
         }
+        case formVoice: {
+            float3 hue = mix(float3(.06, .24, .75), float3(.34, .14, .80), u.voice.y);
+            float reach = ramp(.50, .10, abs(q.x));
+            return hue * reach * (.10 + .34 * u.voice.x) * exp(-abs(q.y) / (.035 + .11 * u.voice.x)) * haze;
+        }
+        case formBell: {
+            float2 from = q - float2(0., .14);
+            float3 c = float3(.62, .32, .06) * .13 * exp(-length(from) * 4.) * haze;
+            // A ring of sound for every time the clapper meets the bell.
+            for (int i = 0; i < 5; i++) {
+                float since = u.voice.z - .31 - .625 * float(i);
+                if (u.voice.z < 0. || since < 0.) break;
+                c += float3(1., .74, .34) * .60 * exp(-.42 * float(i) - since * 2.3)
+                   * gauss(length(from) - .10 - since * .85, .007 + .030 * since);
+            }
+            return c;
+        }
+        case formTiles:
+            return float3(.10, .12, .24) * .10 * exp(-r * 2.6) * haze;
         default:
             return float3(0.);
     }
@@ -671,6 +869,11 @@ fragment float4 glowFragment(ScreenOut in [[stage_in]], constant Uniforms &u [[b
     if (since >= 0. && since < 3.) {
         c += float3(.5, .9, 1.) * exp(-since * 2.6) * .30 * gauss(length(q) - since * .8, .006 + .018 * since)
            * (.35 + 1.3 * clouds(float2(atan2(q.x, q.y) * 4., u.view.z * 2.)));
+    }
+    float pulse = u.pulse.z;
+    if (pulse >= 0. && pulse < 3.) {
+        c += pulseColor(int(u.pulse.w), u) * .42 * exp(-pulse * 2.)
+           * gauss(length(q - u.pulse.xy) - pulse * .75, .012 + .03 * pulse);
     }
     return float4(max(c, 0.) * u.stage.w * u.ring.w, 0.);
 }

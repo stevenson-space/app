@@ -72,7 +72,11 @@ struct OnboardingView: View {
         case .studentID: StudentIDScene()
         case .lunch: LunchScene()
         case .classes: ClassesScene()
-        case .glance: GlanceScene(finish: leave)
+        case .widgets: WidgetsScene()
+        case .controls: ControlsScene()
+        case .siri: SiriScene()
+        case .alerts: AlertsScene()
+        case .everywhere: EverywhereScene(finish: leave)
         }
     }
 
@@ -89,7 +93,7 @@ struct OnboardingView: View {
             for (index, digit) in ["3", "2", "1"].enumerated() {
                 guard !Task.isCancelled, !flow.isOpen else { return }
                 flow.stage.show(.digit(digit), over: index == 0 ? 0.6 : 0.36)
-                flow.feel.countdown(0.45 + 0.25 * Double(index))
+                flow.feel.countdown(index)
                 try? await Task.sleep(for: .seconds(index == 0 ? 0.95 : 0.78))
             }
             guard !Task.isCancelled, !flow.isOpen else { return }
@@ -123,6 +127,7 @@ struct OnboardingView: View {
                 try? await Task.sleep(for: .seconds(0.45))
             } else {
                 flow.stage.show(.point, over: 0.55)
+                flow.feel.gather()
                 if let dial = navigation.homeDialFrame { flow.stage.approach(dial) }
                 try? await Task.sleep(for: .seconds(0.58))
                 let dial = navigation.homeDialFrame
@@ -155,7 +160,8 @@ struct OnboardingView: View {
 }
 
 /// Back, how far along this is, and the way out, which is there from the first
-/// frame: past the show to set-up, and from set-up to the app.
+/// frame: past the show to set-up, past set-up to the rest of the phone, and
+/// from there to the app.
 private struct OnboardingTopBar: View {
     @Environment(OnboardingFlow.self) private var flow
 
@@ -163,11 +169,11 @@ private struct OnboardingTopBar: View {
 
     var body: some View {
         ZStack {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 ForEach(OnboardingScene.allCases, id: \.self) { scene in
                     Capsule()
                         .fill(.white.opacity(scene.rawValue <= flow.scene.rawValue ? 0.9 : 0.25))
-                        .frame(width: scene == flow.scene ? 20 : 7, height: 4)
+                        .frame(width: scene == flow.scene ? 16 : 5, height: 4)
                 }
             }
             .animation(.smooth(duration: 0.4), value: flow.scene)
@@ -182,11 +188,12 @@ private struct OnboardingTopBar: View {
                         .fontWeight(.semibold)
                 }
                 Spacer()
-                // The last two scenes have a way on of their own by the main button.
-                if !flow.scene.isSetup {
-                    Button("Skip Intro") { flow.go(to: .lunch) }
-                } else if flow.scene == .lunch {
-                    Button("Finish Later", action: leave)
+                switch flow.scene {
+                case .ring, .day, .studentID: Button("Skip Intro") { flow.go(to: .lunch) }
+                case .lunch: Button("Skip Setup") { flow.go(to: .widgets) }
+                case .widgets, .controls, .siri: Button("Skip", action: leave)
+                // These have a way on of their own by the main button.
+                case .classes, .alerts, .everywhere: EmptyView()
                 }
             }
             .buttonStyle(OnboardingQuietButtonStyle())

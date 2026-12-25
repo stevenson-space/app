@@ -1,7 +1,7 @@
 import CoreText
 import UIKit
 
-/// One mote's place in a digit, a tick or an emoji. Mirrors `GlyphPoint` in
+/// One mote's place in a digit, a tick, a symbol or an emoji. Mirrors `GlyphPoint` in
 /// OnboardingLight.metal.
 nonisolated struct LightGlyphPoint: Sendable {
     /// Fractions of the glyph's square from its centre, y up.
@@ -23,7 +23,11 @@ extension LightForm.Glyph {
                 data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
                 bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-            guard kind != .tick else { return drawTick(in: context, side: CGFloat(side)) }
+            switch kind {
+            case .tick: return drawTick(in: context, side: CGFloat(side))
+            case .symbol: return drawSymbol(in: context, side: CGFloat(side))
+            case .digit, .emoji: break
+            }
             let line = CTLineCreateWithAttributedString(NSAttributedString(
                 string: text, attributes: [.font: font, .foregroundColor: UIColor.white]))
             let ink = CTLineGetImageBounds(line, context)
@@ -72,6 +76,20 @@ extension LightForm.Glyph {
         context.addLines(between: [CGPoint(x: 0.24, y: 0.49), CGPoint(x: 0.42, y: 0.31), CGPoint(x: 0.76, y: 0.69)]
             .map { CGPoint(x: $0.x * side, y: $0.y * side) })
         context.strokePath()
+    }
+
+    /// In white, so that the shader lights it as it does a digit.
+    private nonisolated func drawSymbol(in context: CGContext, side: CGFloat) {
+        guard let image = UIImage(systemName: text, withConfiguration: UIImage.SymbolConfiguration(pointSize: side * 0.8))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal) else { return }
+        // UIKit draws from the top down.
+        context.translateBy(x: 0, y: side)
+        context.scaleBy(x: 1, y: -1)
+        let scale = side * 0.92 / max(image.size.width, image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        UIGraphicsPushContext(context)
+        image.draw(in: CGRect(x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+        UIGraphicsPopContext()
     }
 
     private nonisolated var font: UIFont {

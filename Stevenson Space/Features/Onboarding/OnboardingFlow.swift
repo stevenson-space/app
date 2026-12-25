@@ -1,12 +1,11 @@
 import ScheduleKit
 import SwiftUI
 
-/// The scenes, in order: three that show what the app does, then three that
-/// make it the student's own.
+/// The scenes, in order: three that show what the app does, two that make it
+/// the student's own, then where those classes turn up outside the app.
 enum OnboardingScene: Int, CaseIterable {
-    case ring, day, studentID, lunch, classes, glance
+    case ring, day, studentID, lunch, classes, widgets, controls, siri, alerts, everywhere
 
-    var isSetup: Bool { rawValue >= Self.lunch.rawValue }
     var next: Self? { Self(rawValue: rawValue + 1) }
     var previous: Self? { Self(rawValue: rawValue - 1) }
 }
@@ -42,10 +41,17 @@ final class OnboardingFlow {
         guard !isLeaving else { return }
         isOpen = true
         stage.show(form(of: scene))
-        if self.scene != scene { feel.tick() }
+        if self.scene != scene { feel.turn() }
         self.scene = scene
         wasDragged = drag != 0
         drag = 0
+    }
+
+    /// Whether a scene that plays by itself may go on. It waits out a page being
+    /// turned, and the answer is no once the student has gone somewhere else.
+    func canPlay(_ scene: OnboardingScene) async -> Bool {
+        while drag != 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        return !Task.isCancelled && self.scene == scene && !isLeaving
     }
 
     private func form(of scene: OnboardingScene) -> LightForm {
@@ -55,7 +61,11 @@ final class OnboardingFlow {
         case .studentID: .code
         case .lunch: .lunch
         case .classes: classForm
-        case .glance: .phone
+        case .widgets: .phone
+        case .controls: .controls
+        case .siri: .voice
+        case .alerts: .bell
+        case .everywhere: .tiles
         }
     }
 

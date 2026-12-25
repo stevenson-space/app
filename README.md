@@ -68,11 +68,12 @@ components — never `+24h` arithmetic (DST-safe).
 
 A new install opens on the last three seconds before a bell. The bell strikes,
 and the same light becomes every scene that follows until it lands on Home as
-the real countdown dial. Three scenes show what the app does, then three make
-it the student's own. The app works with no setup at all (the bell tables are
-bundled), so every answer only personalizes: **Skip Intro** jumps to set-up from the
-first frame, and every scene of set-up has its own way past it. It ends on Home,
-or on the ID tab if the student asked to add theirs.
+the real countdown dial. Three scenes show what the app does, two make it the
+student's own, and four show where those classes turn up outside the app, before
+all four gather into a grid. The app works with no setup at all (the bell tables
+are bundled), so every answer only personalizes: **Skip Intro** jumps to set-up
+from the first frame, and every scene after it has its own way on. It ends on
+Home, or on the ID tab if the student asked to add theirs.
 
 1. **The countdown** — the present moment during school, or a moment of the
    next school day when school is out.
@@ -87,8 +88,18 @@ or on the ID tab if the student asked to add theirs.
 5. **Classes** — tap a subject or type a name, and the light forms its emoji.
    The next class follows by itself, as the button fills up to show. Rooms are
    optional, and any class can wait.
-6. **The Lock Screen** — a class of the student's own counting down as an
-   alert drops in, and the choice to turn alerts on.
+6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
+   then it turns into the Lock Screen.
+7. **Controls** — the three controls as buttons. Pressing one bursts them into
+   what it opens, which the scene first does by itself.
+8. **Siri** — a voice of light asks two App Shortcut phrases and gives the app's
+   own answers.
+9. **Alerts** — a bell swings and rings as an alert drops in, and the choice to
+   turn alerts on. Tap the bell to ring it again.
+10. **The grid** — those four at once, a tile each. A tile goes back to its scene.
+
+Scenes 6 to 10 use `SampleClass`: the student's first named class, or 2nd period
+if they named none, a few minutes before its bell.
 
 It never asks for an account, a name, an email, or a location. Notification
 permission is requested only when a student taps **Turn on alerts**, and the
@@ -104,7 +115,8 @@ same coordinates as the shader, so a formation that moves there has to move in
 its scene too. With Reduce Motion on the pictures hold still and cross-fade, and
 the opening countdown is skipped, as it is for VoiceOver.
 
-`OnboardingFeel` plays the haptics and a synthesized bell. The bell obeys the
+`OnboardingFeel` plays the haptics, which swell as the light moves and land when
+it settles, and a synthesized bell: a soft C major chord. The bell obeys the
 silent switch and mixes with other audio; `playsSound` there turns it off for
 good without touching the haptics.
 

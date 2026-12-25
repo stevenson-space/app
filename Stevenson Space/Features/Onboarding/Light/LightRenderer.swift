@@ -53,7 +53,8 @@ final class LightRenderer: NSObject, MTKViewDelegate {
     // MARK: - Getting ready
 
     /// Builds the pipelines off the main thread, all at once, along with the
-    /// digits of the countdown. Nothing is drawn until then.
+    /// digits of the countdown. Nothing is drawn until then. The bell follows,
+    /// since a finger can drag the light into it before its scene asks for it.
     func prepare(drawableFormat: MTLPixelFormat) async throws {
         guard pipelines == nil, let library = device.makeDefaultLibrary() else { return }
         async let three: Void = prepare(LightForm.Glyph(text: "3", kind: .digit))
@@ -66,6 +67,7 @@ final class LightRenderer: NSObject, MTKViewDelegate {
         async let composite = pipeline("screenVertex", "compositeFragment", in: library, format: drawableFormat)
         pipelines = try await Pipelines(motes: motes, stars: stars, glow: glow, blur: blur, composite: composite)
         _ = await (three, two, one)
+        if let bell = LightForm.bell.glyph { await prepare(bell) }
     }
 
     private func pipeline(_ vertex: String, _ fragment: String, in library: any MTLLibrary,

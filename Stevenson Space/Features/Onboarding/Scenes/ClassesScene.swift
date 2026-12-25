@@ -304,7 +304,7 @@ struct ClassesScene: View {
             flow.feel.tick()
             show(next)
         } else {
-            flow.go(to: .glance)
+            flow.go(to: .widgets)
         }
     }
 

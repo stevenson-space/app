@@ -47,7 +47,10 @@ struct StudentIDScene: View {
         }
         .task(id: isTouched) {
             guard !isTouched, !reduceMotion else { return }
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(0.9))
+            guard !Task.isCancelled, flow.scene == .studentID, flow.drag == 0 else { return }
+            flow.feel.scan(for: 1.25)
+            try? await Task.sleep(for: .seconds(1.3))
             await showTick()
         }
     }
@@ -56,7 +59,7 @@ struct StudentIDScene: View {
         // A page being turned has the light already.
         guard !Task.isCancelled, flow.scene == .studentID, flow.drag == 0 else { return }
         flow.stage.show(.tick, over: 0.6)
-        flow.feel.snap()
+        flow.feel.succeed()
         withAnimation(.smooth(duration: 0.4).delay(0.25)) { isScanned = true }
         try? await Task.sleep(for: .seconds(1.6))
         withAnimation(.easeOut(duration: 0.2)) { isScanned = false }
