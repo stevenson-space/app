@@ -6,6 +6,7 @@ import SwiftUI
 struct EverywhereScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let finish: () -> Void
 
@@ -63,8 +64,8 @@ struct EverywhereScene: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .scaleEffect(isFilled ? 1 : 1.5)
-        .blur(radius: isFilled ? 0 : 6)
+        .scaleEffect(isFilled || reduceMotion ? 1 : 1.5)
+        .blur(radius: isFilled || reduceMotion ? 0 : 6)
         .opacity(isFilled ? 1 : 0)
         .accessibilityHint("Shows it again")
         .accessibilityShowsLargeContentViewer()

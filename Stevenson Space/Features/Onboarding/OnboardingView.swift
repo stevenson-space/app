@@ -8,6 +8,7 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(SceneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var flow = OnboardingFlow()
@@ -53,6 +54,7 @@ struct OnboardingView: View {
         .onTapGesture { ring() }
         .environment(flow)
         .environment(\.colorScheme, .dark)
+        .onChange(of: reduceMotion, initial: true) { flow.stage.isCalm = reduceMotion }
         .task { await flow.feel.prepare() }
         .onChange(of: isLit) {
             opening = Task { await countDown() }
@@ -127,7 +129,8 @@ struct OnboardingView: View {
             flow.stage.setRing(from: moment.start, to: moment.end)
             flow.stage.land(on: dial, tint: dialTint)
             flow.feel.strike()
-            try? await Task.sleep(for: .seconds(dial == nil ? 1.15 : 1.7))
+            // With Reduce Motion there is no wave to wait for: it all fades to Home.
+            try? await Task.sleep(for: .seconds(dial == nil || reduceMotion ? 1.15 : 1.7))
             withAnimation(.easeInOut(duration: 0.5)) { lightOpacity = 0 }
             try? await Task.sleep(for: .seconds(0.5))
             flow.stage.putOut()

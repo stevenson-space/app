@@ -69,14 +69,16 @@ struct PhoneClock: View {
 
 /// Drops something in from above the page, close to the eye, onto its place.
 struct Landing: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let hasLanded: Bool
     let height: CGFloat
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(hasLanded ? 1 : 1.5)
-            .offset(y: hasLanded ? 0 : -height)
-            .blur(radius: hasLanded ? 0 : 6)
+            .scaleEffect(hasLanded || reduceMotion ? 1 : 1.5)
+            .offset(y: hasLanded || reduceMotion ? 0 : -height)
+            .blur(radius: hasLanded || reduceMotion ? 0 : 6)
             .opacity(hasLanded ? 1 : 0)
     }
 }

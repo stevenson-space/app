@@ -23,6 +23,7 @@ struct StageMetrics {
 /// stage moves to the left. Text too large to fit beside the light scrolls.
 struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
@@ -64,7 +65,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
         .contentShape(.rect)
         .gesture(pageTurn, isEnabled: turnsPages && !scrolls)
         .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
-        .offset(x: isCurrent ? flow.drag * 70 : 0)
+        .offset(x: isCurrent && !reduceMotion ? flow.drag * 70 : 0)
         .onAppear { scene = flow.scene }
         .task {
             // The second tap of a double tap belongs to the scene before.
@@ -173,6 +174,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 /// A scene's headline and the line under it. The headline comes in letter by
 /// letter out of a blur, and VoiceOver starts from it.
 struct OnboardingWords: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isFocused: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .largeTitle) private var scale = 1.0
@@ -188,7 +190,7 @@ struct OnboardingWords: View {
                 .font(.system(size: size * min(scale, 1.5) * (verticalSizeClass == .compact ? 0.8 : 1), weight: .light))
                 .tracking(-1)
                 .foregroundStyle(.white)
-                .textRenderer(LetterReveal(progress: progress))
+                .textRenderer(LetterReveal(progress: progress, onlyFades: reduceMotion))
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isFocused)
@@ -196,7 +198,7 @@ struct OnboardingWords: View {
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.68))
                 .id(detail)
-                .transition(.blurReplace)
+                .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
                 .arrives(after: 0.6)
         }
         .multilineTextAlignment(.center)
@@ -213,6 +215,7 @@ struct OnboardingWords: View {
 
 private struct LetterReveal: TextRenderer {
     var progress: Double
+    let onlyFades: Bool
 
     var animatableData: Double {
         get { progress }
@@ -228,8 +231,10 @@ private struct LetterReveal: TextRenderer {
             var context = context
             if arrived < 1 {
                 context.opacity = arrived
-                context.addFilter(.blur(radius: (1 - arrived) * 10))
-                context.translateBy(x: 0, y: (1 - arrived) * 12)
+                if !onlyFades {
+                    context.addFilter(.blur(radius: (1 - arrived) * 10))
+                    context.translateBy(x: 0, y: (1 - arrived) * 12)
+                }
             }
             context.draw(letter)
         }
@@ -241,9 +246,37 @@ extension View {
     func arrives(after delay: Double) -> some View {
         modifier(Arrival(delay: delay))
     }
+
+    /// With Reduce Motion, fades in again what has a new place, since it doesn't
+    /// travel there.
+    func fadesInPlace(on value: some Equatable) -> some View {
+        modifier(FadeInPlace(value: value))
+    }
+}
+
+private struct FadeInPlace<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let value: Value
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content.keyframeAnimator(initialValue: 1.0, trigger: value) { content, opacity in
+                content.opacity(opacity)
+            } keyframes: { _ in
+                // At nothing at all, VoiceOver would lose its place in it.
+                MoveKeyframe(0.02)
+                LinearKeyframe(0.02, duration: 0.15)
+                CubicKeyframe(1, duration: 0.45)
+            }
+        } else {
+            content
+        }
+    }
 }
 
 private struct Arrival: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasArrived = false
 
     let delay: Double
@@ -251,7 +284,7 @@ private struct Arrival: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(hasArrived ? 1 : 0)
-            .offset(y: hasArrived ? 0 : 14)
+            .offset(y: hasArrived || reduceMotion ? 0 : 14)
             .onAppear {
                 withAnimation(.smooth(duration: 0.6).delay(delay)) {
                     hasArrived = true

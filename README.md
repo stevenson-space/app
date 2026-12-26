@@ -113,8 +113,14 @@ clock; `OnboardingLight.metal` computes every mote's place from its number, so
 nothing is stored between frames; `LightRenderer` draws it, with half the motes
 in Low Power Mode or when the phone is hot. Labels laid over the light use the
 same coordinates as the shader, so a formation that moves there has to move in
-its scene too. The opening countdown is skipped for VoiceOver. Reduce Motion
-changes nothing here, on purpose: the onboarding plays the same with it on.
+its scene too. The opening countdown is skipped for VoiceOver.
+
+With Reduce Motion on, the same show plays, sound and haptics included, but
+nothing travels, spins, zooms or blurs: each picture fades out where it was as
+the next fades in where it will be, and light only glows and shimmers in place.
+`LightStage.isCalm` and `motion(u)` in the shader are the switch. The App
+Store's Reduced Motion label depends on this, so a new effect needs a calm
+version too.
 
 `OnboardingFeel` plays the haptics, which swell as the light moves and land when
 it settles, and a synthesized bell: a soft C major chord. The bell obeys the

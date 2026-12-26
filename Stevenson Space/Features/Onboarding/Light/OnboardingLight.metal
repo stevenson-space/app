@@ -13,7 +13,7 @@ using namespace metal;
 struct Uniforms {
     float4 view;       // width, height (px), time, sprite scale
     float4 stage;      // centre x, centre y (px, y down), unit (px), brightness
-    float4 camera;     // yaw, pitch, _, how far a phone has slid from its head to its foot
+    float4 camera;     // yaw, pitch, 1 with Reduce Motion, how far a phone has slid from its head to its foot
     float4 morph;      // from, to, mix, stars
     float4 ring;       // progress, seconds since the strike, tint mix, overall light
     float4 ringTint;   // rgb
@@ -42,6 +42,10 @@ enum Form : int {
 };
 
 constant float TAU = 6.2831853;
+
+/// 1, or 0 with Reduce Motion, when light still shimmers and glows but nothing
+/// travels, turns or is thrown about.
+static float motion(constant Uniforms &u) { return 1. - u.camera.z; }
 
 // MARK: - Noise and easing
 
@@ -156,6 +160,17 @@ struct Seed {
     float a, b, c, d;
 };
 
+/// How far a spark has flown. With Reduce Motion it glints where it is.
+static float flown(float life, Seed m, constant Uniforms &u) {
+    return motion(u) == 0. ? m.c : life;
+}
+
+/// What an edge has with Reduce Motion in place of a light that runs round it:
+/// parts of it glow and fade where they are.
+static float glimmer(float2 at, float t) {
+    return .75 * noise(float3(at * 7., t * .7));
+}
+
 /// The countdown: strands of light woven round a ring, corona wisps, sparks.
 static Mote ring(Seed m, constant Uniforms &u) {
     const float R = .285;
@@ -166,9 +181,9 @@ static Mote ring(Seed m, constant Uniforms &u) {
     Mote o;
     if (m.d < .60) {
         float strand = floor(m.b * 6.);
-        float twist = strand * TAU / 6. + 4. * a + t * (.55 + .1 * strand);
+        float twist = strand * TAU / 6. + 4. * a + t * (.55 + .1 * strand) * motion(u);
         float n = noise(float3(cos(a) * 1.7, sin(a) * 1.7, t * .22 + strand * 3.));
-        float rho = (.010 + .034 * n * n) * (1. + .25 * sin(3. * a - t)) * (1. - settled);
+        float rho = (.010 + .034 * n * n) * (1. + .25 * sin(3. * a - t * motion(u))) * (1. - settled);
         float r = R + rho * cos(twist) + (m.c - .5) * mix(.0035, .032, settled);
         o.p = float3(r * sin(a), r * cos(a), rho * sin(twist) * 1.7);
         hot = .42 + .40 * n + .25 * cos(twist);
@@ -180,16 +195,16 @@ static Mote ring(Seed m, constant Uniforms &u) {
         float e = pow(m.c, 2.6);
         float outside = R + .012 + .20 * e * w * w * 1.7, inside = R - .012 - .055 * e * w;
         float r = mix(outside, inside, step(.80, m.b));
-        a += t * .05 + e * .30;
+        a += t * .05 * motion(u) + e * .30;
         o.p = float3(r * sin(a), r * cos(a), (m.b - .5) * .05 * (1. + 3. * e));
         hot = .40 * (1. - e) + .12;
         o.size = 1.25;
         o.light = .50 * (1. - e * .85);
     } else {
         float life = fract(t / (2.2 + 2.5 * m.b) + m.c);
-        float r = R + .02 + .26 * life * (.4 + m.b);
-        a += life * .5;
-        o.p = float3(r * sin(a), r * cos(a), (m.b - .5) * .3 * life);
+        float way = flown(life, m, u), r = R + .02 + .26 * way * (.4 + m.b);
+        a += way * .5;
+        o.p = float3(r * sin(a), r * cos(a), (m.b - .5) * .3 * way);
         hot = .75;
         o.size = 1.7;
         o.light = .95 * (1. - life) * ramp(0., .1, life);
@@ -220,7 +235,7 @@ static Mote ring(Seed m, constant Uniforms &u) {
 
 /// The day: one curtain of light per period, as wide as the period is long.
 static Mote curtains(Seed m, constant float4 *segments, int count, float3 color,
-                     float focus, float picked, float t) {
+                     float focus, float picked, float t, float motion) {
     float f = m.a * float(count);
     int i = min(int(f), count - 1);
     float l = f - float(i);
@@ -229,7 +244,8 @@ static Mote curtains(Seed m, constant float4 *segments, int count, float3 color,
     float n1 = noise(float3(x * 7., t * .28, float(i) * 1.7));
     float n2 = noise(float3(x * 46., t * .5, 3.));
     float ray = pow(n2, 2.2) * 2.6;
-    // The period under the finger stands taller and brighter than the rest.
+    // The period under the finger stands taller and brighter than the rest, or
+    // only brighter with Reduce Motion.
     float held = picked * exp(-abs(float(i) - focus) * 2.2);
     float quiet = mix(1., .45, picked) + .80 * held;
     float y, hot;
@@ -242,7 +258,7 @@ static Mote curtains(Seed m, constant float4 *segments, int count, float3 color,
         o.size = 1.35;
     } else if (m.d < .93) {
         float e = pow(m.c, 1.35);
-        float height = (.24 + .40 * n1) * (.75 + .5 * s.z) * (1. + .28 * held);
+        float height = (.24 + .40 * n1) * (.75 + .5 * s.z) * (1. + .28 * held * motion);
         y = base + e * height;
         float edge = ramp(0., .08, l) * ramp(1., .92, l);
         hot = mix(.62, .10, ramp(0., .75, e)) + .22 * ray * (1. - e) + .18 * held * (1. - e);
@@ -264,10 +280,10 @@ static Mote day(Seed m, constant Uniforms &u, constant float4 *segments) {
     float delay = m.a * .25 + m.c * .18;
     float k = easeInOut(delay, .57 + delay, u.day.z);
     float t = u.view.z, focus = u.day.w, picked = u.dayFrom.w;
-    if (k <= 0.) return curtains(m, segments, int(u.day.x), u.dayFrom.rgb, focus, picked, t);
-    Mote to = curtains(m, segments + 12, int(u.day.y), u.dayTo.rgb, focus, picked, t);
+    if (k <= 0.) return curtains(m, segments, int(u.day.x), u.dayFrom.rgb, focus, picked, t, motion(u));
+    Mote to = curtains(m, segments + 12, int(u.day.y), u.dayTo.rgb, focus, picked, t, motion(u));
     if (k >= 1.) return to;
-    Mote o = curtains(m, segments, int(u.day.x), u.dayFrom.rgb, focus, picked, t);
+    Mote o = curtains(m, segments, int(u.day.x), u.dayFrom.rgb, focus, picked, t, motion(u));
     float swirl = k * (1. - k) * 4.;
     o.p = mix(o.p, to.p, k);
     o.p.y += .05 * swirl * (m.b - .3);
@@ -288,21 +304,22 @@ static Mote barcode(Seed m, constant Uniforms &u) {
     }
     const float width = .78, half_ = .185;
     float x = (float(module) + .06 + .88 * m.b) / 95. * width - width * .5;
-    float fall = m.c * 2. * half_ + t * (.035 + .0875 * random(uint(module), 9u));
+    float fall = m.c * 2. * half_ + t * (.035 + .0875 * random(uint(module), 9u)) * motion(u);
     float y = fall - 2. * half_ * floor(fall / (2. * half_)) - half_;
-    float fiber = noise(float3(x * 220., y * 9. - t * .8, 2.));
+    float fiber = noise(float3(x * 220., y * 9. - t * .8 * motion(u), 2. + t * .8 * (1. - motion(u))));
     float above = y - scan;
     float near = exp(-abs(above) * 34.);
     float trail = exp(-max(above, 0.) * 9.) * step(0., above);
     Mote o;
     float hot = .30 + .34 * fiber + .5 * near + .18 * trail;
-    o.p = float3(x, y, .022 * sin(x * 11. + t * .7) + .05 * near);
+    o.p = float3(x, y, .022 * sin(x * 11. + t * .7 * motion(u)) + .05 * near);
     o.size = 1.25 + .5 * near;
     o.light = (.28 + .62 * fiber * fiber) * (1. + 1.6 * near + .5 * trail);
     if (m.d > .95) {
         float life = fract(t / (2. + 2. * m.b) + m.c);
-        o.p = float3(x * (1. + .12 * life), scan + (m.b - .5) * .22 * life, .25 * life * (m.c - .3));
-        o.light = .9 * (1. - life);
+        float way = flown(life, m, u);
+        o.p = float3(x * (1. + .12 * way), scan + (m.b - .5) * .22 * way, .25 * way * (m.c - .3));
+        o.light = .9 * (1. - life) * max(motion(u), ramp(0., .1, life));
         hot = .85;
         o.size = 1.7;
     }
@@ -330,7 +347,7 @@ static Mote worlds(Seed m, constant Uniforms &u) {
 
     float me = dot(share, chosen);
     float split = u.lunch.w * me;
-    n.xz = rotate((t * .30 + which * 1.3) * (1. - split), n.xz);
+    n.xz = rotate((t * .30 * motion(u) + which * 1.3) * (1. - split), n.xz);
     float side = step(0., n.x) * 2. - 1.;
 
     // Each world's own size and place, blended by how much this mote is in it.
@@ -367,7 +384,7 @@ static Mote world(Seed m, constant Uniforms &u) {
     float surface = noise(n * 2. + float3(0., t * .25, 0.)) * .6
                   + noise(n * 4.8 - t * .2) * .3 + noise(n * 10.) * .13;
     float land = ramp(.42, .74, surface);
-    n.xz = rotate(t * .35, n.xz);
+    n.xz = rotate(t * .35 * motion(u), n.xz);
     float rim = 1. - abs(n.z);
     Mote o;
     o.p = n * .205 * (1. + .16 * (surface - .45));
@@ -400,11 +417,11 @@ static Mote glyph(Seed m, constant Uniforms &u, const device GlyphPoint *points,
         float since = u.lunchHalf.w;
         o.p = float3(at * .50 + float2(0., .02),
                      (color.r + color.g + color.b - 1.2) * .045 + (m.c - .5) * .075);
-        o.p.xz = rotate(.46 * cos(since * 1.45), o.p.xz);
+        o.p.xz = rotate(mix(.2, .46 * cos(since * 1.45), motion(u)), o.p.xz);
         // A gleam crosses it now and then.
         float gleam = at.x * .8 + at.y * .6 + 1.3 - 2.6 * fract(since * .36);
         o.c = color * color * 1.25 + color * .18;
-        o.light = mix(.40, .92, edge) * (1. + 1.1 * exp(-gleam * gleam / .018));
+        o.light = mix(.40, .92, edge) * (1. + 1.1 * exp(-gleam * gleam / .018) * motion(u));
         o.size = 1.45;
     }
     return o;
@@ -435,10 +452,12 @@ static float2 outline(float along, float2 size, float r, thread float2 &normal) 
     return float2(-q.x + d, size.y);
 }
 
-/// How strongly the last pulse is passing a place.
+/// How strongly the last pulse is passing a place. With Reduce Motion it doesn't
+/// set out, but lights up what is round it.
 static float crossing(float2 at, constant Uniforms &u) {
     float since = u.pulse.z;
     if (since < 0.) return 0.;
+    if (motion(u) == 0.) return ramp(0., .12, since) * exp(-since * 2.2) * exp(-length(at - u.pulse.xy) / .09);
     float d = (length(at - u.pulse.xy) - since * .75) / .09;
     return exp(-since * 2.2) * exp(-d * d);
 }
@@ -452,11 +471,12 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
     float3 q = float3(outline(m.a, float2(.300, .60), .095, normal), 0.);
     q.y += mix(-.215, .235, slide);
     float run = exp(-fract(m.a - t * .11) * 6.) + exp(-fract(m.a - t * .11 + .5) * 6.);
+    if (motion(u) == 0.) run = glimmer(q.xy, t);
     float hot;
     Mote o;
     if (m.d < .66) {
         float strand = floor(m.b * 4.);
-        float twist = strand * TAU / 4. + m.a * TAU * 13. + t * .9;
+        float twist = strand * TAU / 4. + m.a * TAU * 13. + t * .9 * motion(u);
         float n = noise(float3(q.xy * 4., t * .25 + strand * 2.));
         float rho = .004 + .013 * n;
         o.p = q + float3(normal * (rho * cos(twist) + (m.c - .5) * .002), rho * sin(twist) * 1.8);
@@ -471,7 +491,8 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
         o.light = .42 * (1. - e) * (.6 + run);
     } else {
         float life = fract(t / (2.4 + 2. * m.b) + m.c);
-        o.p = q + float3(normal * (.02 + .17 * life), (m.b - .5) * .3 * life);
+        float way = flown(life, m, u);
+        o.p = q + float3(normal * (.02 + .17 * way), (m.b - .5) * .3 * way);
         hot = .8;
         o.size = 1.7;
         o.light = .8 * (1. - life) * ramp(0., .1, life);
@@ -479,7 +500,7 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
     float ripple = crossing(q.xy, u);
     hot = clamp(hot + .7 * ripple, 0., 1.);
     o.light *= (1. + 2. * ripple) * mix(ramp(-.44, -.10, o.p.y), ramp(.44, .10, o.p.y), slide);
-    o.p.xy += normal * .022 * ripple;
+    o.p.xy += normal * .022 * ripple * motion(u);
     o.c = isGreen ? leaf(hot) : ice(hot);
     return o;
 }
@@ -500,32 +521,34 @@ static Mote controls(Seed m, constant Uniforms &u) {
     if (m.d < .60) {
         q = float3(outline(m.a, size, max(r, .001), normal), 0.);
         float strand = floor(m.b * 4.);
-        float twist = strand * TAU / 4. + m.a * TAU * 8. + t * .9;
+        float twist = strand * TAU / 4. + m.a * TAU * 8. + t * .9 * motion(u);
         float n = noise(float3(q.xy * 20. + which * 5., t * .3 + strand * 2.));
         float rho = (.0015 + .006 * n) * min(r / .05, 1.);
         float run = exp(-fract(m.a - t * .16 + which * .33) * 5.);
+        if (motion(u) == 0.) run = glimmer(rim.xy + q.xy, t);
         q += float3(normal * (rho * cos(twist) + (m.c - .5) * .0015), rho * sin(twist) * 1.8);
         hot = .40 + .25 * n + .42 * run;
         o.size = 1.3;
         o.light = .65 + .8 * run;
     } else if (m.d < .90) {
         float in = sqrt(m.c);
-        q = float3(outline(fract(m.a + t * (.055 - .04 * m.c)), size, max(r, .001), normal) * .93 * in, (m.b - .5) * .03);
+        q = float3(outline(fract(m.a + t * (.055 - .04 * m.c) * motion(u)), size, max(r, .001), normal) * .93 * in, (m.b - .5) * .03);
         float n = noise(float3(q.xy * 34. + which * 4., t * .4));
         hot = .08 + .34 * n;
         o.size = 1.25;
         o.light = .08 + .30 * n * n;
     } else {
         float life = fract(t / (2.2 + 2. * m.b) + m.c);
-        q = float3(outline(m.a, size, max(r, .001), normal), (m.b - .5) * .2 * life);
-        q.xy += normal * (.008 + .09 * life * (.4 + m.b));
+        float way = flown(life, m, u);
+        q = float3(outline(m.a, size, max(r, .001), normal), (m.b - .5) * .2 * way);
+        q.xy += normal * (.008 + .09 * way * (.4 + m.b));
         hot = .8;
         o.size = 1.6;
         o.light = .7 * (1. - life) * ramp(0., .1, life);
     }
     o.p = float3(rim.xy, 0.) + q;
     float ripple = crossing(o.p.xy, u);
-    o.p.xy += normal * .020 * ripple;
+    o.p.xy += normal * .020 * ripple * motion(u);
     // One with no size isn't there, and it goes before it is a bright dot.
     o.light *= (1. + 2.2 * ripple) * ramp(.012, .038, max(rim.z, rim.w));
     o.c = leaf(clamp(hot + .6 * ripple, 0., 1.));
@@ -541,27 +564,30 @@ static Mote voice(Seed m, constant Uniforms &u) {
     float strand = floor(m.b * 8.);
     // Louder and softer by the syllable, and each ribbon on its own.
     float syllable = mix(.55, 1.35, noise(float2(t * 4.6, strand * .37)));
-    float height = reach * (.010 + .165 * loud * syllable) * (1. - .085 * strand);
-    float wave = sin(x * (9. + 1.5 * strand) + t * (2.4 + .45 * strand) + strand * 1.9) * .72
-               + sin(x * (21. - strand) - t * (3.6 + .3 * strand) + strand) * .28;
+    // With Reduce Motion the ribbons hold their shape, and only shine as it speaks.
+    bool isStill = motion(u) == 0.;
+    float swell = isStill ? .4 : loud, flow = t * motion(u);
+    float height = reach * (.010 + .165 * swell * (isStill ? 1. : syllable)) * (1. - .085 * strand);
+    float wave = sin(x * (9. + 1.5 * strand) + flow * (2.4 + .45 * strand) + strand * 1.9) * .72
+               + sin(x * (21. - strand) - flow * (3.6 + .3 * strand) + strand) * .28;
     float hot;
     Mote o;
     if (m.d < .80) {
         o.p = float3(x, height * wave + (m.c - .5) * .0035,
-                     .10 * reach * cos(x * 7. + t * 1.3 + strand));
+                     .10 * reach * cos(x * 7. + flow * 1.3 + strand));
         hot = .30 + .34 * abs(wave) * loud + .24 * reach;
         o.size = 1.3;
         o.light = (.22 + .62 * reach) * (.7 + .5 * loud);
     } else if (m.d < .94) {
         // The mist the ribbons move through.
         float e = pow(m.c, 1.8);
-        o.p = float3(x, height * wave * (1. - e) + (step(.5, fract(m.b * 8.)) * 2. - 1.) * e * (.03 + .16 * loud) * reach, 0.);
+        o.p = float3(x, height * wave * (1. - e) + (step(.5, fract(m.b * 8.)) * 2. - 1.) * e * (.03 + .16 * swell) * reach, 0.);
         hot = .30 * (1. - e);
         o.size = 1.25;
         o.light = .34 * (1. - e) * reach;
     } else {
-        float life = fract(t / (1.8 + 2. * m.b) + m.c);
-        o.p = float3(x, height * wave + (m.c > .5 ? 1. : -1.) * life * (.05 + .20 * loud), (m.b - .5) * .3 * life);
+        float life = fract(t / (1.8 + 2. * m.b) + m.c), way = flown(life, m, u);
+        o.p = float3(x, height * wave + (m.c > .5 ? 1. : -1.) * way * (.05 + .20 * swell), (m.b - .5) * .3 * way);
         hot = .8;
         o.size = 1.7;
         o.light = .85 * (1. - life) * ramp(0., .1, life) * reach;
@@ -584,7 +610,7 @@ static Mote bell(Seed m, constant Uniforms &u, const device GlyphPoint *points) 
     float since = u.voice.z;
     bool isClapper = points[m.id].position[1] < -.315;
     float angle = isClapper ? 1.5 * swing(max(since - .11, -1.)) : swing(since);
-    angle += .03 * sin(u.view.z * 1.3);
+    angle = (angle + .03 * sin(u.view.z * 1.3)) * motion(u);
     float2 pivot = float2(0., .25);
     o.p.xy = pivot + rotate(angle, o.p.xy - pivot);
     o.p.xy = o.p.xy * .76 + float2(0., .155);
@@ -599,11 +625,12 @@ static Mote tiles(Seed m, constant Uniforms &u) {
     float2 centre = float2(which % 2u == 0u ? -.222 : .222, which < 2u ? .197 : -.197), normal;
     float3 q = float3(centre + outline(m.a, float2(.207, .181), .052, normal), 0.);
     float run = exp(-fract(m.a - t * .13 + float(which) * .25) * 5.);
+    if (motion(u) == 0.) run = glimmer(q.xy, t);
     float hot;
     Mote o;
     if (m.d < .70) {
         float strand = floor(m.b * 3.);
-        float twist = strand * TAU / 3. + m.a * TAU * 11. + t * .9;
+        float twist = strand * TAU / 3. + m.a * TAU * 11. + t * .9 * motion(u);
         float n = noise(float3(q.xy * 5., t * .25 + strand * 2.));
         float rho = .0015 + .0065 * n;
         o.p = q + float3(normal * (rho * cos(twist) + (m.c - .5) * .002), rho * sin(twist) * 1.8);
@@ -618,13 +645,14 @@ static Mote tiles(Seed m, constant Uniforms &u) {
         o.light = .34 * (1. - e) * (.6 + run);
     } else {
         float life = fract(t / (2.4 + 2. * m.b) + m.c);
-        o.p = q + float3(normal * (.01 + .09 * life), (m.b - .5) * .25 * life);
+        float way = flown(life, m, u);
+        o.p = q + float3(normal * (.01 + .09 * way), (m.b - .5) * .25 * way);
         hot = .8;
         o.size = 1.7;
         o.light = .8 * (1. - life) * ramp(0., .1, life);
     }
     float ripple = crossing(q.xy, u);
-    o.p.xy += normal * .012 * ripple;
+    o.p.xy += normal * .012 * ripple * motion(u);
     o.light *= 1. + 2. * ripple;
     hot = clamp(hot + .6 * ripple, 0., 1.);
     o.c = which == 0u ? ice(hot) : which == 1u ? leaf(hot) : which == 2u ? violet(hot) : gold(hot);
@@ -678,14 +706,25 @@ vertex MoteOut moteVertex(uint vid [[vertex_id]],
                           constant Uniforms &u [[buffer(0)]],
                           constant float4 *segments [[buffer(1)]],
                           const device GlyphPoint *fromGlyph [[buffer(2)]],
-                          const device GlyphPoint *toGlyph [[buffer(3)]]) {
+                          const device GlyphPoint *toGlyph [[buffer(3)]],
+                          constant Uniforms &leaving [[buffer(4)]],
+                          constant float4 *leavingSegments [[buffer(5)]]) {
     Seed m = { vid, random(vid, 1u), random(vid, 2u), random(vid, 3u), random(vid, 4u) };
     float k = u.morph.z;
     // Motes leave and arrive a little apart. Symmetric, so a morph can be
     // dragged back the way it came.
     float eased = easeInOut(0., 1., clamp(k * 1.55 - m.b * .55, 0., 1.));
+    // Reduce Motion: a mote goes out where it was, then comes on where it will be,
+    // in no order that would look like a sweep.
+    float turn = clamp(k * 2. - fract(m.a * 91.7 + m.b * 57.3 + m.c * 33.1), 0., 1.);
+    bool isLeaving = motion(u) == 0. && turn < .5;
+    constant Uniforms &its = isLeaving ? leaving : u;
     Mote o;
-    if (eased <= 0.) {
+    if (motion(u) == 0.) {
+        o = isLeaving ? formation(int(u.morph.x), m, leaving, leavingSegments, fromGlyph)
+                      : formation(int(u.morph.y), m, u, segments, toGlyph);
+        o.light *= ramp(0., 1., abs(turn * 2. - 1.));
+    } else if (eased <= 0.) {
         o = formation(int(u.morph.x), m, u, segments, fromGlyph);
     } else {
         o = formation(int(u.morph.y), m, u, segments, toGlyph);
@@ -703,29 +742,29 @@ vertex MoteOut moteVertex(uint vid [[vertex_id]],
     }
 
     float3 p = o.p;
-    p.xz = rotate(-u.camera.x, p.xz);
-    p.yz = rotate(-u.camera.y, p.yz);
+    p.xz = rotate(-its.camera.x, p.xz);
+    p.yz = rotate(-its.camera.y, p.yz);
     float near = 1. / max(1. - p.z * .9, .12);
-    float2 at = u.stage.xy + float2(p.x, -p.y) * near * u.stage.z;
+    float2 at = its.stage.xy + float2(p.x, -p.y) * near * its.stage.z;
 
     // A finger parts the light, and warms what it moves.
     float2 away = at - u.touch.xy;
     float distance = max(length(away), .001);
     float push = u.touch.z * exp(-distance * distance / (u.touch.w * u.touch.w));
-    at += away / distance * push * u.touch.w * (.45 + .35 * m.c);
+    at += away / distance * push * u.touch.w * (.45 + .35 * m.c) * motion(u);
 
-    float size = o.size * near * u.view.w * (1. + .5 * push);
+    float size = o.size * near * its.view.w * (1. + .5 * push);
     MoteOut out;
     out.position = float4(at.x / u.view.x * 2. - 1., 1. - at.y / u.view.y * 2., 0., 1.);
     out.size = max(size, 1.) * 1.6;
-    out.color = o.c * o.light * (.40 + .5 * push) * min(1., size * size / 1.8) * u.stage.w * u.ring.w;
+    out.color = o.c * o.light * (.40 + .5 * push) * min(1., size * size / 1.8) * its.stage.w * its.ring.w;
     return out;
 }
 
 vertex MoteOut starVertex(uint vid [[vertex_id]], constant Uniforms &u [[buffer(0)]]) {
     float a = random(vid, 11u), b = random(vid, 12u), c = random(vid, 13u), d = random(vid, 14u);
     float t = u.view.z, depth = .6 + .4 * d;
-    float2 at = float2(a, b) * u.view.xy + float2(u.camera.x, u.camera.y) * depth * u.view.x * .10;
+    float2 at = float2(a, b) * u.view.xy + float2(u.camera.x, u.camera.y) * motion(u) * depth * u.view.x * .10;
     MoteOut out;
     out.position = float4(at.x / u.view.x * 2. - 1., 1. - at.y / u.view.y * 2., 0., 1.);
     out.size = max((1. + 1.4 * pow(d, 10.)) * u.view.w, 1.) * 1.6;
@@ -846,7 +885,7 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
         case formVoice: {
             float3 hue = mix(float3(.06, .24, .75), float3(.34, .14, .80), u.voice.y);
             float reach = ramp(.50, .10, abs(q.x));
-            return hue * reach * (.10 + .34 * u.voice.x) * exp(-abs(q.y) / (.035 + .11 * u.voice.x)) * haze;
+            return hue * reach * (.10 + .34 * u.voice.x) * exp(-abs(q.y) / (.035 + .11 * mix(.4, u.voice.x, motion(u)))) * haze;
         }
         case formBell: {
             float2 from = q - float2(0., .14);
@@ -856,7 +895,8 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
                 float since = u.voice.z - .31 - .625 * float(i);
                 if (u.voice.z < 0. || since < 0.) break;
                 c += float3(1., .74, .34) * .60 * exp(-.42 * float(i) - since * 2.3)
-                   * gauss(length(from) - .10 - since * .85, .007 + .030 * since);
+                   * mix(ramp(0., .1, since) * .5 * exp(-length(from) / .12),
+                         gauss(length(from) - .10 - since * .85, .007 + .030 * since), motion(u));
             }
             return c;
         }
@@ -867,24 +907,31 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
     }
 }
 
-fragment float4 glowFragment(ScreenOut in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
-    float2 q = float2(in.position.x - u.stage.x, u.stage.y - in.position.y) / u.stage.z;
+static float2 onStage(float2 at, constant Uniforms &u) {
+    return float2(at.x - u.stage.x, u.stage.y - at.y) / u.stage.z;
+}
+
+fragment float4 glowFragment(ScreenOut in [[stage_in]], constant Uniforms &u [[buffer(0)]],
+                             constant Uniforms &leaving [[buffer(1)]]) {
+    float2 q = onStage(in.position.xy, u);
     float k = easeInOut(.1, .9, u.morph.z);
     float3 c = float3(0.);
-    if (k < 1.) c += glow(int(u.morph.x), q, u) * (1. - k);
-    if (k > 0.) c += glow(int(u.morph.y), q, u) * k;
+    if (k < 1.) c += glow(int(u.morph.x), onStage(in.position.xy, leaving), leaving) * (1. - k) * leaving.ring.w;
+    if (k > 0.) c += glow(int(u.morph.y), q, u) * k * u.ring.w;
     // A class lighting up sends out a wave of its own.
     float since = u.lunchHalf.y;
     if (since >= 0. && since < 3.) {
-        c += float3(.5, .9, 1.) * exp(-since * 2.6) * .30 * gauss(length(q) - since * .8, .006 + .018 * since)
+        c += float3(.5, .9, 1.) * exp(-since * 2.6) * .30 * u.ring.w
+           * mix(ramp(0., .15, since) * exp(-length(q) / .14), gauss(length(q) - since * .8, .006 + .018 * since), motion(u))
            * (.35 + 1.3 * clouds(float2(atan2(q.x, q.y) * 4., u.view.z * 2.)));
     }
     float pulse = u.pulse.z;
     if (pulse >= 0. && pulse < 3.) {
-        c += pulseColor(int(u.pulse.w), u) * .42 * exp(-pulse * 2.)
-           * gauss(length(q - u.pulse.xy) - pulse * .75, .012 + .03 * pulse);
+        float from = length(q - u.pulse.xy);
+        c += pulseColor(int(u.pulse.w), u) * .42 * exp(-pulse * 2.) * u.ring.w
+           * mix(ramp(0., .12, pulse) * .7 * exp(-from / .08), gauss(from - pulse * .75, .012 + .03 * pulse), motion(u));
     }
-    return float4(max(c, 0.) * u.stage.w * u.ring.w, 0.);
+    return float4(max(c, 0.) * u.stage.w, 0.);
 }
 
 // MARK: - Bloom and the final picture

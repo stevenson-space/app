@@ -131,6 +131,11 @@ final class LightStage {
     private(set) var touch: CGPoint?
     /// Whether the light is sharing the screen with Home beneath it.
     private(set) var isLanding = false
+    /// Reduce Motion: nothing travels, turns or grows. A picture that changes
+    /// fades out where it was as the new one fades in where it will be.
+    var isCalm = false {
+        didSet { (drawn, leaving) = (nil, nil) }
+    }
     /// Whether the light has gone, with nothing more to draw.
     private(set) var isOut = false
     /// Draws and samples a glyph before the light forms it. Set by the renderer.
@@ -148,6 +153,10 @@ final class LightStage {
         var duration = 1.0
         var isHeld = false
         var next: (picture: Picture, duration: Double)?
+        /// Goes up each time a change begins.
+        var changes = 0
+        /// What it will be once everything asked for has happened.
+        var last: Picture { next?.picture ?? (goal == 0 ? from : to) }
 
         mutating func show(_ picture: Picture, over duration: Double) {
             let wasHeld = isHeld
@@ -156,8 +165,7 @@ final class LightStage {
                 next = nil
                 goal = 1
                 guard picture != to else { return }
-                (from, to, progress) = (to, picture, 0)
-                self.duration = duration
+                begin(picture, over: duration)
             } else if picture == to {
                 (goal, next) = (1, nil)
             } else if picture == from {
@@ -167,6 +175,13 @@ final class LightStage {
                 if wasHeld { goal = 0 }
                 next = (picture, duration)
             }
+        }
+
+        /// Also from a picture to itself, when something else about it changes.
+        mutating func begin(_ picture: Picture, over duration: Double) {
+            (from, to, progress) = (to, picture, 0)
+            self.duration = duration
+            changes += 1
         }
 
         mutating func cut(to picture: Picture) {
@@ -179,8 +194,8 @@ final class LightStage {
                 // Quick off the mark, so a tap is answered at once.
                 * (0.55 + 1.35 * (goal == 1 ? 1 - progress : progress))
             progress = goal == 1 ? min(progress + pace, 1) : max(progress - pace, 0)
-            if progress == 0, goal == 0 { to = from }
-            guard progress >= 1 || to == from else { return }
+            if progress == 0, goal == 0 { (to, progress) = (from, 1) }
+            guard progress >= 1 else { return }
             (from, progress, goal) = (to, 1, 1)
             if let next {
                 self.next = nil
@@ -215,7 +230,21 @@ final class LightStage {
     private var form = Morph(from: LightForm.dust, to: .dust)
     private var day = Morph(from: LightDay(segments: [.zero], color: .one), to: LightDay(segments: [.zero], color: .one))
 
+    /// All that a frame is drawn from.
+    struct Look {
+        var uniforms: LightUniforms
+        /// Twelve segments for the day it was, then twelve for the day it will be.
+        var segments: [SIMD4<Float>]
+    }
+
+    /// The last frame, and what is fading out. Only kept for Reduce Motion.
+    private var drawn: Look?
+    private var leaving: Look?
+    private var changesSeen = 0
+
     private var time = 0.0
+    /// What the light drifts by, slower with Reduce Motion.
+    private var clock = 0.0
     private var lastFrame: CFTimeInterval?
     private var struckAt: Double?
     private var litAt: Double?
@@ -308,9 +337,16 @@ final class LightStage {
     /// Rings the bell: whatever the light was gathered to bursts into the ring.
     func strike() {
         requested = .ring
-        form.cut(to: .ring)
-        struckAt = time
         ringProgress.snap(to: 0)
+        if isCalm {
+            // It flares up instead of flying open.
+            form.show(.ring, over: 0.9)
+            light.snap(to: 1.6)
+            light.target = 1
+        } else {
+            form.cut(to: .ring)
+            struckAt = time
+        }
     }
 
     /// The stretch of time the ring is counting down.
@@ -418,7 +454,8 @@ final class LightStage {
         }
         strike()
         ringTintMix.target = dial == nil ? 0 : 1
-        if dial == nil { light.target = 0 }
+        // With Reduce Motion the ring stays until everything fades to Home.
+        if dial == nil, !isCalm { light.target = 0 }
     }
 
     /// Stops the light for good, once it has faded from the screen.
@@ -433,12 +470,15 @@ final class LightStage {
         let delta = min(max(now - (lastFrame ?? now), 0), 0.05)
         lastFrame = now
         time += delta
+        clock += isCalm ? delta * 0.4 : delta
 
+        let isGoingBack = form.goal == 0
         form.advance(by: delta)
-        day.advance(by: delta)
+        if isGoingBack, form.goal == 1 { drawn = leaving }
 
         if let ringSpan {
-            let total = max(ringSpan.end.timeIntervalSince(ringSpan.start), 1)
+            // One with no length fills up, over a second. With Reduce Motion it is full.
+            let total = max(ringSpan.end.timeIntervalSince(ringSpan.start), isCalm ? 0.001 : 1)
             ringProgress.target = min(max(Date().timeIntervalSince(ringSpan.start) / total, 0), 1)
         }
         // The beam sweeps by itself until a finger takes it, then carries on
@@ -448,47 +488,103 @@ final class LightStage {
             let phase = acos(min(max(-height / 0.17, -1), 1))
             if height != scan.target { scanPhase = height > scan.target ? phase : -phase }
             scan.target = height
-        } else {
+        } else if !isCalm {
             scanPhase += delta * 1.3
             scan.target = -0.17 * cos(scanPhase)
         }
         for path in Self.springs { self[keyPath: path].advance(by: delta) }
-        for index in lunch.indices { lunch[index].advance(by: delta) }
-        for index in rims.indices {
-            for axis in 0..<4 { rims[index][axis].advance(by: delta) }
+        if isCalm {
+            jump()
+        } else {
+            day.advance(by: delta)
+            for path in Self.places { self[keyPath: path].advance(by: delta) }
+            for index in lunch.indices { lunch[index].advance(by: delta) }
+            for index in rims.indices {
+                for axis in 0..<4 { rims[index][axis].advance(by: delta) }
+            }
         }
         if let newTilt { tilt += (newTilt - tilt) * min(delta * 6, 1) }
     }
 
+    /// Reduce Motion: puts whatever would have travelled where it was going, and
+    /// lets how it looked before fade out. It waits for a picture that is still
+    /// on its way in or out to be gone, and for a finger to let go.
+    private func jump() {
+        guard requested == form.to, !form.isHeld else { return }
+        var isMoved = day.progress < 1
+        day.cut(to: day.last)
+        for path in Self.places {
+            // Less than half a point isn't worth a fade.
+            isMoved = isMoved || abs(self[keyPath: path].target - self[keyPath: path].value) > 0.5
+            self[keyPath: path].snap(to: self[keyPath: path].target)
+        }
+        for index in lunch.indices where lunch[index].value != lunch[index].target {
+            lunch[index].snap(to: lunch[index].target)
+            isMoved = true
+        }
+        for index in rims.indices {
+            for axis in 0..<4 where rims[index][axis].value != rims[index][axis].target {
+                rims[index][axis].snap(to: rims[index][axis].target)
+                isMoved = true
+            }
+        }
+        // One that is still coming in just comes in there instead.
+        if isMoved, form.progress > 0.6 { form.begin(form.to, over: 0.7) }
+    }
+
+    /// What moves the light, or changes its shape.
+    private static let places: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
+        \.centerX, \.centerY, \.unit, \.ringTintMix, \.ringProgress, \.split, \.slide,
+    ]
+    /// What only changes how it shines, or follows a finger.
     private static let springs: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
-        \.centerX, \.centerY, \.unit, \.darkBelow, \.light, \.stars, \.darkness, \.ringTintMix,
-        \.ringProgress, \.focus, \.picked, \.scan, \.split, \.loudness, \.answer, \.slide, \.push,
+        \.darkBelow, \.light, \.stars, \.darkness, \.focus, \.picked, \.scan, \.loudness, \.answer, \.push,
     ]
 
     var fromGlyph: LightForm.Glyph? { form.from.glyph }
     var toGlyph: LightForm.Glyph? { form.to.glyph }
 
-    /// Twelve segments for the day it was, then twelve for the day it will be.
-    var segments: [SIMD4<Float>] {
+    /// What to draw, and what is fading out as it comes in: the same thing,
+    /// except with Reduce Motion.
+    func looks(size: CGSize, scale: Double, brightness: Double) -> (now: Look, leaving: Look) {
+        let now = Look(uniforms: uniforms(size: size, scale: scale, brightness: brightness), segments: segments)
+        guard isCalm else { return (now, now) }
+        if changesSeen != form.changes {
+            changesSeen = form.changes
+            leaving = drawn
+        }
+        // A picture that is interrupted leaves from as bright as it had become.
+        // Before it was given a place there was none.
+        drawn = hasFrame ? now : nil
+        drawn?.uniforms.ring.w *= Float(form.progress)
+        guard var leaving else { return (now, now) }
+        // It goes on shimmering, and still feels a pulse.
+        leaving.uniforms.view.z = now.uniforms.view.z
+        leaving.uniforms.pulse = now.uniforms.pulse
+        return (now, leaving)
+    }
+
+    private var segments: [SIMD4<Float>] {
         [day.from, day.to].flatMap { day in
             (0..<12).map { day.segments.indices.contains($0) ? day.segments[$0] : .zero }
         }
     }
 
-    func uniforms(size: CGSize, scale: Double, brightness: Double) -> LightUniforms {
+    private func uniforms(size: CGSize, scale: Double, brightness: Double) -> LightUniforms {
         let progress = form.progress
-        let sway = (yaw: form.from.sway.yaw + (form.to.sway.yaw - form.from.sway.yaw) * progress,
-                    pitch: form.from.sway.pitch + (form.to.sway.pitch - form.from.sway.pitch) * progress)
+        let turned = isCalm ? 1 : progress
+        let sway = (yaw: form.from.sway.yaw + (form.to.sway.yaw - form.from.sway.yaw) * turned,
+                    pitch: form.from.sway.pitch + (form.to.sway.pitch - form.from.sway.pitch) * turned)
         // Home's dial is flat, so the ring turns to face it.
         let swing = isLanding ? 1 - ringTintMix.value : 1
-        let yaw = (0.26 * sin(time * 0.62 + 0.4) + 0.30 * tilt.x) * sway.yaw * swing
-        let pitch = (0.13 * cos(time * 0.5) + 0.22 * tilt.y) * sway.pitch * swing
+        let yaw = (isCalm ? 0.10 : 0.26 * sin(time * 0.62 + 0.4) + 0.30 * tilt.x) * sway.yaw * swing
+        let pitch = (isCalm ? 0.05 : 0.13 * cos(time * 0.5) + 0.22 * tilt.y) * sway.pitch * swing
         let unitPixels = unit.value * scale
 
         var uniforms = LightUniforms()
-        uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(time), Float(unitPixels / 888 * 1.35))
+        uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
         uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
-        uniforms.camera = SIMD4(Float(yaw), Float(pitch), 0, Float(slide.value))
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isCalm ? 1 : 0, Float(slide.value))
         uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
         uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
                               Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))
@@ -520,7 +616,7 @@ final class LightStage {
 
     /// How far the last bell's wave has cleared the dark, in pixels.
     private func revealRadius(size: CGSize, scale: Double) -> Double {
-        guard isLanding, let since = since(struckAt) else { return -1 }
+        guard isLanding, !isCalm, let since = since(struckAt) else { return -1 }
         let x = max(centerX.value, size.width / scale - centerX.value)
         let y = max(centerY.value, size.height / scale - centerY.value)
         let reach = hypot(x, y) + 0.3 * unit.value

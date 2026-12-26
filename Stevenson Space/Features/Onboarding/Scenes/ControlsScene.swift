@@ -24,6 +24,7 @@ struct ControlsScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var screen = Screen.controlCenter
@@ -114,6 +115,7 @@ struct ControlsScene: View {
         }
         .modifier(Landing(hasLanded: landed > control.rawValue, height: unit * 0.2))
         .opacity(isShown ? 1 : 0)
+        .fadesInPlace(on: place)
         .position(metrics.point(CGFloat(rim.x), CGFloat(rim.y)))
     }
 
@@ -122,7 +124,8 @@ struct ControlsScene: View {
     /// What is on the phone around them. The Lock Screen's corners are at its
     /// foot, so the rest moves out of the way as the light slides up to it.
     private func phone(slide: Double, time: Date?, metrics: StageMetrics) -> some View {
-        let distance = 0.45 * metrics.unit
+        // With Reduce Motion each part is where it belongs, and fades.
+        let distance = reduceMotion ? 0 : 0.45 * metrics.unit
         return ZStack {
             ZStack {
                 shown(controlCenter(metrics), on: .controlCenter)

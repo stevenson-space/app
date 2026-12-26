@@ -115,14 +115,15 @@ final class LightRenderer: NSObject, MTKViewDelegate {
         view.preferredFramesPerSecond = eases ? 30 : 60
         let motes = eases ? Self.moteCount / 2 : Self.moteCount
 
-        var uniforms = stage.uniforms(size: size, scale: size.width / view.bounds.width,
-                                      brightness: eases ? 1.7 : 1)
+        let looks = stage.looks(size: size, scale: size.width / view.bounds.width, brightness: eases ? 1.7 : 1)
+        var (uniforms, leaving) = (looks.now.uniforms, looks.leaving.uniforms)
         let length = MemoryLayout<LightUniforms>.stride
-        let segments = stage.segments
+        let segmentsLength = looks.now.segments.count * MemoryLayout<SIMD4<Float>>.stride
 
         pass(buffer, into: targets.scene) { encoder in
             encoder.setVertexBytes(&uniforms, length: length, index: 0)
             encoder.setFragmentBytes(&uniforms, length: length, index: 0)
+            encoder.setFragmentBytes(&leaving, length: length, index: 1)
             encoder.setRenderPipelineState(pipelines.glow)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
@@ -130,7 +131,9 @@ final class LightRenderer: NSObject, MTKViewDelegate {
             encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: Self.starCount)
 
             encoder.setRenderPipelineState(pipelines.motes)
-            encoder.setVertexBytes(segments, length: segments.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            encoder.setVertexBytes(looks.now.segments, length: segmentsLength, index: 1)
+            encoder.setVertexBytes(&leaving, length: length, index: 4)
+            encoder.setVertexBytes(looks.leaving.segments, length: segmentsLength, index: 5)
             encoder.setVertexBuffer(stage.fromGlyph.flatMap { glyphs[$0] } ?? blank, offset: 0, index: 2)
             encoder.setVertexBuffer(stage.toGlyph.flatMap { glyphs[$0] } ?? blank, offset: 0, index: 3)
             encoder.drawPrimitives(type: .point, vertexStart: 0, vertexCount: motes)

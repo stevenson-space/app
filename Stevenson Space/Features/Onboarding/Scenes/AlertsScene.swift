@@ -6,6 +6,7 @@ import SwiftUI
 struct AlertsScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var beforeBell = true
     @State private var nightBefore = true
@@ -28,8 +29,8 @@ struct AlertsScene: View {
                 .accessibilityHidden(true)
             if let sample = SampleClass(in: model) {
                 banner(sample.alert, unit: metrics.unit)
-                    .scaleEffect(hasAlert ? 1 : 0.86)
-                    .offset(y: hasAlert ? 0 : -metrics.unit * 0.12)
+                    .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
+                    .offset(y: hasAlert || reduceMotion ? 0 : -metrics.unit * 0.12)
                     .opacity(hasAlert ? 1 : 0)
                     .position(metrics.point(0, -0.23))
                     .accessibilityElement(children: .ignore)

@@ -10,6 +10,7 @@ struct DayScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var family = BellFamily.standard
@@ -39,8 +40,8 @@ struct DayScene: View {
                         .font(.system(size: max(metrics.unit * 0.038, 11), weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(picked == nil || isPicked ? 0.95 : 0.4))
                         // Clear of the glow under the finger.
-                        .scaleEffect(isPicked ? 1.7 : 1)
-                        .offset(y: isPicked ? metrics.unit * 0.045 : 0)
+                        .scaleEffect(isPicked && !reduceMotion ? 1.7 : 1)
+                        .offset(y: isPicked && !reduceMotion ? metrics.unit * 0.045 : 0)
                         .position(metrics.point(CGFloat(middle(of: block)), -0.255))
                         .transition(.opacity)
                 }
@@ -49,11 +50,12 @@ struct DayScene: View {
                     .fill(.white.opacity(0.20))
                     .strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
                     .frame(width: metrics.unit * 0.11, height: metrics.unit * 0.11)
-                    .scaleEffect(showsFingertip ? 1 : 1.5)
+                    .scaleEffect(showsFingertip || reduceMotion ? 1 : 1.5)
                     .opacity(showsFingertip ? 1 : 0)
                     .position(metrics.point(fingertipX, Self.fingerHeight))
             }
-            .animation(.smooth(duration: 0.8), value: family)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.8), value: family)
+            .fadesInPlace(on: family)
             .arrives(after: 0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name(of: family)) bell schedule")
@@ -197,15 +199,18 @@ struct DayScene: View {
         pick(block(at: (point.x - metrics.size.width / 2) / metrics.unit))
     }
 
-    /// Runs a touch of its own across the day, as a finger would.
+    /// Runs a touch of its own across the day, as a finger would. With Reduce
+    /// Motion there is no fingertip: the periods light up one after another.
     private func sweep() async {
         guard !Task.isCancelled else { return }
         let start = Date.now
         let time = 2.3
         var touch: CGPoint?
-        withAnimation(.easeOut(duration: 0.2)) { showsFingertip = true }
-        // The curve is the one worked out below.
-        withAnimation(.timingCurve(1 / 3, 0, 2 / 3, 1, duration: time)) { fingertipX = Self.reach.upperBound }
+        if !reduceMotion {
+            withAnimation(.easeOut(duration: 0.2)) { showsFingertip = true }
+            // The curve is the one worked out below.
+            withAnimation(.timingCurve(1 / 3, 0, 2 / 3, 1, duration: time)) { fingertipX = Self.reach.upperBound }
+        }
         defer {
             withAnimation(.easeOut(duration: 0.25)) { showsFingertip = false }
             // However it ends, it lifts, unless a real finger has taken over.
@@ -218,8 +223,10 @@ struct DayScene: View {
             let progress = Date.now.timeIntervalSince(start) / time
             guard progress < 1 else { return }
             let x = Self.reach.lowerBound + (Self.reach.upperBound - Self.reach.lowerBound) * progress * progress * (3 - 2 * progress)
-            touch = flow.stage.point(x, Self.fingerHeight)
-            flow.stage.setTouch(touch)
+            if !reduceMotion {
+                touch = flow.stage.point(x, Self.fingerHeight)
+                flow.stage.setTouch(touch)
+            }
             pick(block(at: x), isFelt: false)
             try? await Task.sleep(for: .milliseconds(16))
         }

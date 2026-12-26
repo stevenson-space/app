@@ -6,6 +6,7 @@ import SwiftUI
 struct StudentIDScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isTouched = false
     @State private var isScanned = false
@@ -17,7 +18,7 @@ struct StudentIDScene: View {
                 .font(.title3.weight(.medium))
                 .foregroundStyle(.white)
                 .opacity(isScanned ? 1 : 0)
-                .offset(y: isScanned ? 0 : 8)
+                .offset(y: isScanned || reduceMotion ? 0 : 8)
                 .position(metrics.point(0, -0.24))
                 .accessibilityHidden(true)
         } words: {
