@@ -51,7 +51,7 @@ struct SiriScene: View {
             }
         } words: {
             OnboardingWords(headline: "Ask Siri\nabout your day.",
-                            detail: "Nothing to set up. Your shortcuts are in Spotlight and the Shortcuts app too.")
+                            detail: "Your shortcuts are in Spotlight and the Shortcuts app too.")
         } actions: {
             Button("Continue") { flow.go(to: .alerts) }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
