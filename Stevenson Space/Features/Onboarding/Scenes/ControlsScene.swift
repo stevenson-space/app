@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Where the controls can be: they land in Control Center on a phone drawn in
-/// light, travel to the Lock Screen's corners as it slides up, then one goes to
-/// the Action button.
+/// light, travel to the Lock Screen's corners as it slides up, then go to the
+/// Action button as it turns to show its side.
 struct ControlsScene: View {
     private enum Screen: String, CaseIterable {
         case controlCenter = "Control Center", lockScreen = "Lock Screen", actionButton = "Action Button"
@@ -30,15 +30,15 @@ struct ControlsScene: View {
     @State private var screen = Screen.controlCenter
     /// How many of the controls have landed.
     @State private var landed = 0
-    /// Whether the Action button is being held.
-    @State private var isHeld = false
+    /// The one that is on the Action button.
+    @State private var chosen = Control.studentID
     @State private var isTouched = false
 
     private var place: ControlsPlace {
         switch screen {
         case .controlCenter: .controlCenter
         case .lockScreen: .lockScreen
-        case .actionButton: isHeld ? .actionButtonHeld : .actionButton
+        case .actionButton: .actionButton
         }
     }
 
@@ -51,7 +51,7 @@ struct ControlsScene: View {
                 ZStack {
                     phone(slide: light.slide, time: time, metrics: metrics)
                     ForEach(Control.allCases, id: \.self) { control in
-                        self.control(control, rim: light.rims[control.rawValue], metrics: metrics)
+                        self.control(control, rim: light.rims[control.rawValue], turn: light.turn, metrics: metrics)
                     }
                 }
             }
@@ -86,25 +86,29 @@ struct ControlsScene: View {
         switch screen {
         case .controlCenter: "Student ID, Schedule and Lunch Menu, among your other controls."
         case .lockScreen: "Student ID and Schedule, in the bottom corners."
-        case .actionButton: "Hold it to show your student ID."
+        case .actionButton: "On the left side of the phone, above the volume buttons. Hold it to show your student ID, or set it to Schedule or Lunch Menu instead."
         }
     }
 
     // MARK: - The controls
 
     /// One control, which goes wherever its rim of light goes.
-    private func control(_ control: Control, rim: SIMD4<Float>, metrics: StageMetrics) -> some View {
+    private func control(_ control: Control, rim: SIMD4<Float>, turn: Double, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
-        let isShown = switch screen {
-        case .controlCenter: true
-        case .lockScreen: control != .lunch
-        // The Schedule's light goes to the button itself, without its symbol.
-        case .actionButton: control == .studentID
+        let opacity = switch screen {
+        case .controlCenter: 1.0
+        case .lockScreen: control == .lunch ? 0.0 : 1.0
+        case .actionButton: control == chosen ? 1.0 : 0.4
         }
+        // On the Action button they stand in a row, as in Settings, and the row
+        // moves to put another one on it.
+        let gap = 0.15
         return HStack(spacing: unit * 0.012) {
             Image(systemName: control.symbol)
                 .font(.system(size: unit * 0.044, weight: .medium))
-                .scaleEffect(CGFloat(rim.w) / 0.049)
+                .scaleEffect(CGFloat(min(rim.z, rim.w)) / 0.049 * (1 + 0.1 * turn))
+                // As narrow as the phone's side looks.
+                .scaleEffect(x: 1 - 0.13 * turn)
             // As on the wider size of a control, the only one with room for it.
             if screen == .controlCenter, control == .studentID {
                 Text("Student\nID")
@@ -114,9 +118,14 @@ struct ControlsScene: View {
             }
         }
         .modifier(Landing(hasLanded: landed > control.rawValue, height: unit * 0.2))
-        .opacity(isShown ? 1 : 0)
+        .opacity(opacity)
+        .offset(x: -unit * gap * CGFloat(chosen.rawValue))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.45), value: chosen)
+        .fadesInPlace(on: chosen)
         .fadesInPlace(on: place)
-        .position(metrics.point(CGFloat(rim.x), CGFloat(rim.y)))
+        // The button stands a little proud of the phone, which puts its face to
+        // the left of where its light is.
+        .position(metrics.point(CGFloat(rim.x) + turn * (gap * CGFloat(control.rawValue) - 0.008), CGFloat(rim.y)))
     }
 
     // MARK: - The phone
@@ -127,11 +136,8 @@ struct ControlsScene: View {
         // With Reduce Motion each part is where it belongs, and fades.
         let distance = reduceMotion ? 0 : 0.45 * metrics.unit
         return ZStack {
-            ZStack {
-                shown(controlCenter(metrics), on: .controlCenter)
-                shown(actionButton(metrics), on: .actionButton)
-            }
-            .offset(y: -slide * distance)
+            shown(controlCenter(metrics), on: .controlCenter)
+                .offset(y: -slide * distance)
             shown(lockScreen(time: time, metrics: metrics), on: .lockScreen)
                 .offset(y: (1 - slide) * distance)
         }
@@ -196,31 +202,12 @@ struct ControlsScene: View {
         }
     }
 
-    private func actionButton(_ metrics: StageMetrics) -> some View {
-        let unit = metrics.unit
-        return ZStack {
-            PhoneApps(metrics: metrics)
-            // The volume buttons, under it.
-            ForEach([0.030, -0.075], id: \.self) { y in
-                Capsule()
-                    .fill(.white.opacity(0.22))
-                    .frame(width: unit * 0.014, height: unit * 0.078)
-                    .position(metrics.point(-0.327, y))
-            }
-            // What the system says beside it, from the control's action hint.
-            Text("Hold to\nShow Student ID")
-                .font(.system(size: unit * 0.034, weight: .semibold))
-                .frame(width: unit * 0.4, alignment: .leading)
-                .position(metrics.point(-0.055, 0.140))
-        }
-    }
-
     // MARK: - Showing where they go
 
     private func show(_ next: Screen) {
         withAnimation(.easeOut(duration: 0.25)) {
             screen = next
-            isHeld = false
+            chosen = .studentID
             landed = Control.allCases.count
         }
     }
@@ -229,8 +216,7 @@ struct ControlsScene: View {
     /// has taken over.
     private func play() async {
         guard !voiceOver else {
-            landed = Control.allCases.count
-            return isHeld = screen == .actionButton
+            return landed = Control.allCases.count
         }
         switch screen {
         case .controlCenter:
@@ -251,10 +237,17 @@ struct ControlsScene: View {
         case .actionButton:
             guard await pause(1.3) else { return }
             flow.feel.press()
-            pulse(from: 1)
-            isHeld = true
-            guard await pause(0.4) else { return }
+            flow.stage.press(true)
+            pulse(from: 0)
+            guard await pause(0.45) else { return }
+            flow.stage.press(false)
             flow.feel.arrive(note: 5)
+            // Then through the others, and back.
+            for control in [Control.schedule, .lunch, .studentID] {
+                guard await pause(1.3) else { return }
+                chosen = control
+                flow.feel.tick()
+            }
         }
         guard !isTouched, let index = Screen.allCases.firstIndex(of: screen), index + 1 < Screen.allCases.count,
               await pause(2.4), !isTouched else { return }

@@ -69,8 +69,9 @@ nonisolated enum LightForm: Hashable, Sendable {
 /// Where on a phone the controls are, as rims of light.
 nonisolated enum ControlsPlace {
     case controlCenter, lockScreen
-    /// One of them on the Action button, and in the Dynamic Island once it is held.
-    case actionButton, actionButtonHeld
+    /// On a phone that has turned to show its side. The light of all three goes
+    /// to the button.
+    case actionButton
 
     /// Student ID, Schedule and Lunch Menu: the centre, then half the width and
     /// half the height. One with no size isn't there.
@@ -81,14 +82,15 @@ nonisolated enum ControlsPlace {
         case .lockScreen:
             [SIMD4(-0.195, -0.265, 0.062, 0.062), SIMD4(0.195, -0.265, 0.062, 0.062), SIMD4(0.195, -0.265, 0, 0)]
         case .actionButton:
-            [SIMD4(0, 0.312, 0.062, 0.019), SIMD4(-0.327, 0.140, 0.010, 0.042), SIMD4(-0.327, 0.140, 0, 0)]
-        case .actionButtonHeld:
-            [SIMD4(0, 0.300, 0.110, 0.042), SIMD4(-0.317, 0.140, 0.010, 0.042), SIMD4(-0.317, 0.140, 0, 0)]
+            Array(repeating: SIMD4(-0.17, 0, 0.047, 0.098), count: 3)
         }
     }
 
     /// Which end of the phone shows: 0 for its head, 1 for its foot.
     var slide: Double { self == .lockScreen ? 1 : 0 }
+
+    /// Whether the phone has turned its side to us.
+    var turn: Double { self == .actionButton ? 1 : 0 }
 }
 
 /// One bell schedule as the day's curtains of light.
@@ -116,6 +118,7 @@ struct LightUniforms {
     var voice = SIMD4<Float>()
     var touch = SIMD4<Float>()
     var fade = SIMD4<Float>()
+    var phone = SIMD4<Float>()
     var controls = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     var bars = SIMD4<UInt32>()
 }
@@ -278,6 +281,8 @@ final class LightStage {
     private var loudness = Sprung(0, duration: 0.3)
     private var answer = Sprung(0, duration: 0.6)
     private var slide = Sprung(0, duration: 0.65)
+    private var turn = Sprung(0, duration: 0.9)
+    private var press = Sprung(0, duration: 0.25)
     private var rims = ControlsPlace.controlCenter.rims.map { rim in
         (0..<4).map { Sprung(Double(rim[$0]), duration: 0.65) }
     }
@@ -399,11 +404,15 @@ final class LightStage {
     /// comes to them, they are back in Control Center.
     func move(to place: ControlsPlace, atOnce: Bool = false) {
         slide.target = place.slide
+        turn.target = place.turn
+        press.target = 0
         for (index, rim) in place.rims.enumerated() {
             for axis in 0..<4 { rims[index][axis].target = Double(rim[axis]) }
         }
         guard atOnce else { return }
         slide.snap(to: slide.target)
+        turn.snap(to: turn.target)
+        press.snap(to: 0)
         for index in rims.indices {
             for axis in 0..<4 { rims[index][axis].snap(to: rims[index][axis].target) }
         }
@@ -411,10 +420,15 @@ final class LightStage {
 
     /// Where the controls are on their way to that place, for what is laid over
     /// them: a second spring of the scene's own would fall behind the light's.
-    var controls: (rims: [SIMD4<Float>], slide: Double) {
+    var controls: (rims: [SIMD4<Float>], slide: Double, turn: Double) {
         (rims.map { rim in
             SIMD4(Float(rim[0].value), Float(rim[1].value), Float(max(rim[2].value, 0)), Float(max(rim[3].value, 0)))
-        }, slide.value)
+        }, slide.value, turn.value)
+    }
+
+    /// Presses the Action button, or lets it go.
+    func press(_ isPressed: Bool) {
+        press.target = isPressed ? 1 : 0
     }
 
     /// Sets the bell swinging.
@@ -534,11 +548,11 @@ final class LightStage {
 
     /// What moves the light, or changes its shape.
     private static let places: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
-        \.centerX, \.centerY, \.unit, \.ringTintMix, \.ringProgress, \.split, \.slide,
+        \.centerX, \.centerY, \.unit, \.ringTintMix, \.ringProgress, \.split, \.slide, \.turn,
     ]
     /// What only changes how it shines, or follows a finger.
     private static let springs: [ReferenceWritableKeyPath<LightStage, Sprung>] = [
-        \.darkBelow, \.light, \.stars, \.darkness, \.focus, \.picked, \.scan, \.loudness, \.answer, \.push,
+        \.darkBelow, \.light, \.stars, \.darkness, \.focus, \.picked, \.scan, \.loudness, \.answer, \.push, \.press,
     ]
 
     var fromGlyph: LightForm.Glyph? { form.from.glyph }
@@ -584,7 +598,7 @@ final class LightStage {
         var uniforms = LightUniforms()
         uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
         uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
-        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isCalm ? 1 : 0, Float(slide.value))
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isCalm ? 1 : 0, 0)
         uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
         uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
                               Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))
@@ -604,6 +618,9 @@ final class LightStage {
         let dark = darkBelow.value * scale
         uniforms.fade = SIMD4(Float(dark - 0.10 * unitPixels), Float(dark + 0.16 * unitPixels),
                               Float(min(max(darkness.value, 0), 1)), Float(revealRadius(size: size, scale: scale)))
+        // It sways about its button, more than a flat phone does.
+        let phoneSway = isCalm ? 0 : 0.07 * sin(time * 0.7) + 0.20 * tilt.x
+        uniforms.phone = SIMD4(Float(slide.value), Float(turn.value), Float(max(press.value, 0)), Float(phoneSway))
         let rims = controls.rims
         uniforms.controls = (rims[0], rims[1], rims[2])
         uniforms.bars = Self.bars

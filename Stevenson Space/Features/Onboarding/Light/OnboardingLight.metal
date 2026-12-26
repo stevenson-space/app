@@ -13,7 +13,7 @@ using namespace metal;
 struct Uniforms {
     float4 view;       // width, height (px), time, sprite scale
     float4 stage;      // centre x, centre y (px, y down), unit (px), brightness
-    float4 camera;     // yaw, pitch, 1 with Reduce Motion, how far a phone has slid from its head to its foot
+    float4 camera;     // yaw, pitch, 1 with Reduce Motion, _
     float4 morph;      // from, to, mix, stars
     float4 ring;       // progress, seconds since the strike, tint mix, overall light
     float4 ringTint;   // rgb
@@ -27,6 +27,7 @@ struct Uniforms {
     float4 voice;      // how loud it is, 0 asking to 1 answering, seconds since the bell swung (< 0 none), _
     float4 touch;      // x, y (px, y down), strength, radius (px)
     float4 fade;       // full light above (px), dark below (px), amount, reveal radius (px, < 0 none)
+    float4 phone;      // slid from its head (0) to its foot (1), turned to show its side, its button pressed, sway
     float4 controls[3]; // centre x, y, half the width, half the height
     uint4 bars;        // 95 barcode modules
 };
@@ -462,14 +463,43 @@ static float crossing(float2 at, constant Uniforms &u) {
     return exp(-since * 2.2) * exp(-d * d);
 }
 
+/// A phone turned until its left side faces us, as Settings shows the Action
+/// button: `turn` goes from 0, flat, to 1. It turns about that button, which
+/// ends at a depth of 0, so a label laid over it needs no perspective.
+struct Side {
+    float turn, zoom, c, s;
+    float half_;      // half as deep as the phone
+    float3 pivot, place;
+};
+
+constant float sideAngle = 1.05;
+
+static Side side(float slide, float turn, float sway) {
+    float angle = turn * (sideAngle + sway);
+    return { turn, mix(1., 1.7, turn), cos(angle), sin(angle), .052 * turn,
+             float3(-.300, .140 + .45 * slide, 0.), float3(-.17, .0, 0.) };
+}
+
+static float3 turned(float3 v, Side a) {
+    return float3(v.x * a.c + v.z * a.s, v.y, v.z * a.c - v.x * a.s);
+}
+
+static float3 placed(float3 p, Side a) {
+    return mix(a.pivot, a.place, a.turn) + a.zoom * turned(p - a.pivot, a);
+}
+
 /// Light that runs round the edge of a phone, and jumps where a pulse crosses
 /// it. The phone is taller than the stage: `slide` moves it from its head (0) to
 /// its foot (1), and the other end fades out.
-static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
+static Mote phone(Seed m, constant Uniforms &u, float slide, float turn, bool isGreen) {
     float t = u.view.z;
+    Side a = side(slide, turn, u.phone.w);
     float2 normal;
     float3 q = float3(outline(m.a, float2(.300, .60), .095, normal), 0.);
     q.y += mix(-.215, .235, slide);
+    // Turned, half of the strands go to the edge at the back, and the haze lies
+    // on the metal between the two.
+    bool isFront = false;
     float run = exp(-fract(m.a - t * .11) * 6.) + exp(-fract(m.a - t * .11 + .5) * 6.);
     if (motion(u) == 0.) run = glimmer(q.xy, t);
     float hot;
@@ -478,14 +508,16 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
         float strand = floor(m.b * 4.);
         float twist = strand * TAU / 4. + m.a * TAU * 13. + t * .9 * motion(u);
         float n = noise(float3(q.xy * 4., t * .25 + strand * 2.));
-        float rho = .004 + .013 * n;
+        float rho = (.004 + .013 * n) * mix(1., .10, turn);
+        isFront = strand < 2.;
         o.p = q + float3(normal * (rho * cos(twist) + (m.c - .5) * .002), rho * sin(twist) * 1.8);
+        o.p.z += isFront ? a.half_ : -a.half_;
         hot = .34 + .25 * n + .42 * run;
         o.size = 1.3;
         o.light = .55 + .7 * run;
     } else if (m.d < .92) {
         float e = pow(m.c, 2.8), n = noise(float3(q.xy * 5., t * .3));
-        o.p = q + float3(normal * (.006 + .10 * e * (.3 + n)), (m.b - .5) * .06);
+        o.p = q + float3(normal * (.006 + .10 * e * (.3 + n)) * (1. - turn), (m.b - .5) * mix(.06, 2. * a.half_, turn));
         hot = .35 * (1. - e) + .2 * run;
         o.size = 1.2;
         o.light = .42 * (1. - e) * (.6 + run);
@@ -497,10 +529,18 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
         o.size = 1.7;
         o.light = .8 * (1. - life) * ramp(0., .1, life);
     }
-    float ripple = crossing(q.xy, u);
+    o.p = placed(o.p, a);
+    float3 out = turned(float3(normal, 0.), a);
+    float ripple = crossing(placed(q, a).xy, u);
     hot = clamp(hot + .7 * ripple, 0., 1.);
-    o.light *= (1. + 2. * ripple) * mix(ramp(-.44, -.10, o.p.y), ramp(.44, .10, o.p.y), slide);
-    o.p.xy += normal * .022 * ripple * motion(u);
+    float y = o.p.y / (1. - .9 * o.p.z);
+    o.light *= (1. + 2. * ripple) * mix(ramp(-.44, -.10, y), ramp(.44, .10, y), slide);
+    if (turn > 0.) {
+        // The glass is in front of what faces away, and the far edge is dimmer.
+        float seen = isFront ? 1. : ramp(0., .08, dot(out, normalize(float3(0., 0., 1.11) - o.p)));
+        o.light *= mix(1., seen, ramp(0., .35, turn)) * mix(1., .35, turn * ramp(0., -.9, o.p.z));
+    }
+    o.p += out * .022 * ripple * motion(u);
     o.c = isGreen ? leaf(hot) : ice(hot);
     return o;
 }
@@ -509,7 +549,7 @@ static Mote phone(Seed m, constant Uniforms &u, float slide, bool isGreen) {
 static Mote controls(Seed m, constant Uniforms &u) {
     if (m.d < .55) {
         m.d /= .55;
-        return phone(m, u, u.camera.w, true);
+        return phone(m, u, u.phone.x, u.phone.y, true);
     }
     m.d = (m.d - .55) / .45;
     float t = u.view.z, which = float(m.id % 3u);
@@ -523,7 +563,7 @@ static Mote controls(Seed m, constant Uniforms &u) {
         float strand = floor(m.b * 4.);
         float twist = strand * TAU / 4. + m.a * TAU * 8. + t * .9 * motion(u);
         float n = noise(float3(q.xy * 20. + which * 5., t * .3 + strand * 2.));
-        float rho = (.0015 + .006 * n) * min(r / .05, 1.);
+        float rho = (.0015 + .006 * n) * min(r / .05, 1.) * mix(1., .4, u.phone.y);
         float run = exp(-fract(m.a - t * .16 + which * .33) * 5.);
         if (motion(u) == 0.) run = glimmer(rim.xy + q.xy, t);
         q += float3(normal * (rho * cos(twist) + (m.c - .5) * .0015), rho * sin(twist) * 1.8);
@@ -546,7 +586,13 @@ static Mote controls(Seed m, constant Uniforms &u) {
         o.size = 1.6;
         o.light = .7 * (1. - life) * ramp(0., .1, life);
     }
+    // On the Action button all three lie on the phone's side, a little proud of
+    // it until it is pressed.
+    float turn = u.phone.y;
+    q.z += turn * (.016 - .024 * u.phone.z * motion(u));
+    q.xz = rotate(turn * (M_PI_F / 2. - sideAngle - u.phone.w), q.xz);
     o.p = float3(rim.xy, 0.) + q;
+    o.light *= mix(1., (m.d < .60 ? .45 : .12) + .25 * u.phone.z, turn);
     float ripple = crossing(o.p.xy, u);
     o.p.xy += normal * .020 * ripple * motion(u);
     // One with no size isn't there, and it goes before it is a bright dot.
@@ -685,7 +731,7 @@ static Mote formation(int form, Seed m, constant Uniforms &u, constant float4 *s
         case formLunch: return worlds(m, u);
         case formWorld: return world(m, u);
         case formEmoji: return glyph(m, u, points, false);
-        case formPhone: return phone(m, u, 0., false);
+        case formPhone: return phone(m, u, 0., 0., false);
         case formControls: return controls(m, u);
         case formVoice: return voice(m, u);
         case formBell: return bell(m, u, points);
@@ -803,12 +849,61 @@ static float3 pulseColor(int form, constant Uniforms &u) {
     }
 }
 
-/// Slow curtains of light behind a phone's glass.
-static float3 wallpaper(float2 q, float slide, float3 one, float3 other, float t) {
-    float2 b = abs(q - float2(0., mix(-.215, .235, slide))) - float2(.205, .505);
-    float inside = ramp(.0, -.05, length(max(b, 0.)) + min(max(b.x, b.y), 0.) - .095);
-    float folds = clouds(float2(q.x * 3.4 + .5 * sin(q.y * 4. + t * .16), q.y * .9 - t * .05));
-    float3 hue = mix(one, other, clouds(q * 2.1 + float2(t * .05, 4.)));
+/// How far a place is outside a box with round corners.
+static float beyond(float2 at, float2 size, float r) {
+    float2 b = abs(at) - size + r;
+    return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - r;
+}
+
+/// The place on a turned phone's glass that shows at `q`.
+static float2 onGlass(float2 q, Side a) {
+    float2 at = mix(a.pivot, a.place, a.turn).xy;
+    float x = (at.x + a.zoom * a.half_ * a.s - q.x * (1. - .9 * a.zoom * a.half_ * a.c))
+            / min(a.zoom * (.9 * q.x * a.s - a.c), -.05);
+    float z = a.zoom * (a.half_ * a.c - x * a.s);
+    return a.pivot.xy + float2(x, (q.y * (1. - .9 * z) - at.y) / a.zoom);
+}
+
+/// The metal of a turned phone's side: bright where it curves away, dark in
+/// between, with the volume buttons under the Action button.
+static float3 flank(float2 q, Side a, constant Uniforms &u) {
+    float shown = ramp(.15, .8, a.turn);
+    if (shown == 0.) return 0.;
+    float2 at = mix(a.pivot, a.place, a.turn).xy;
+    // Where the side starts to curve into the top, above the button.
+    const float r = .095, straight = .505 - .215 - .140;
+    float x = 0., y = 0., z = 0.;
+    for (int i = 0; i < 3; i++) {
+        z = (q.x * (1. + .9 * a.zoom * x * a.s) - at.x - a.zoom * x * a.c)
+          / max(a.zoom * (a.s + .9 * q.x * a.c), .05);
+        y = (q.y * (1. - .9 * a.zoom * (z * a.c - x * a.s)) - at.y) / a.zoom;
+        float over = clamp(y - straight, 0., r * .98);
+        x = r - sqrt(r * r - over * over);
+    }
+    float across = z / max(a.half_, .001);
+    float inside = ramp(1., .94, abs(across)) * ramp(straight + r * .98, straight + r * .6, y);
+    float glint = .66 + u.phone.w * 1.6;
+    float light = .07 + .10 * ramp(-1., .4, across) + .55 * gauss(across - glint, .17) + .30 * gauss(across + .88, .07);
+    light *= .75 + .5 * noise(float2(y * 5., u.view.z * .25));
+    float2 on = float2(z, y) * a.zoom;
+    // Each button sits in a dark groove.
+    float button = beyond(on, u.controls[0].zw, min(u.controls[0].z, u.controls[0].w));
+    float volume = min(beyond(on + float2(0., .207), float2(.034, .076), .034),
+                       beyond(on + float2(0., .384), float2(.034, .076), .034));
+    float groove = min(button, volume);
+    light *= mix(.2, 1., ramp(0., .012, abs(groove + .002)));
+    light += .75 * gauss(volume + .005, .003) + .14 * ramp(0., -.02, volume);
+    float3 hue = mix(float3(.50, .66, .60), float3(.10, .95, .46), .85 * exp(-max(button, 0.) / .07));
+    light += .30 * exp(-max(button, 0.) / .05) * (.6 + u.phone.z);
+    return hue * light * .68 * inside * shown * ramp(-.46, -.18, q.y);
+}
+
+/// Slow curtains of light behind a phone's glass. `at` is the place on the glass
+/// that shows at `q`.
+static float3 wallpaper(float2 at, float2 q, float slide, float3 one, float3 other, float t) {
+    float inside = ramp(.0, -.05, beyond(at - float2(0., mix(-.215, .235, slide)), float2(.300, .60), .095));
+    float folds = clouds(float2(at.x * 3.4 + .5 * sin(at.y * 4. + t * .16), at.y * .9 - t * .05));
+    float3 hue = mix(one, other, clouds(at * 2.1 + float2(t * .05, 4.)));
     return hue * inside * pow(folds, 2.4) * 1.05 * mix(ramp(-.40, .10, q.y), ramp(.40, -.10, q.y), slide);
 }
 
@@ -867,17 +962,20 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
             return float3(.10, .42, .40) * .11 * exp(-r * 4.4) * haze;
         case formPhone: {
             float3 c = float3(.05, .16, .55) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
-            return c + wallpaper(q, 0., float3(.06, .22, .85), float3(.42, .14, .80), t);
+            return c + wallpaper(q, q, 0., float3(.06, .22, .85), float3(.42, .14, .80), t);
         }
         case formControls: {
             float3 c = float3(.03, .34, .17) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
-            c += wallpaper(q, u.camera.w, float3(.02, .34, .20), float3(.03, .22, .36), t);
+            // The motes turn with the camera as well, which shows at the far edge.
+            Side a = side(u.phone.x, u.phone.y, u.phone.w + u.camera.x);
+            c += mix(1., 1.6, a.turn) * wallpaper(onGlass(q, a), q, u.phone.x, float3(.02, .34, .20), float3(.03, .22, .36), t);
+            c += flank(q, a, u);
+            float narrow = cos(a.turn * (M_PI_F / 2. - sideAngle - u.phone.w));
+            float fill = mix(.30, .22 + .28 * u.phone.z, a.turn);
             for (int i = 0; i < 3; i++) {
                 float4 rim = u.controls[i];
-                float r = min(rim.z, rim.w);
-                float2 b = abs(q - rim.xy) - rim.zw + r;
-                float d = length(max(b, 0.)) + min(max(b.x, b.y), 0.) - r;
-                c += (float3(.45, 1., .68) * .45 * gauss(d, .0015) + float3(.04, .40, .20) * .30 * ramp(0., -.04, d))
+                float d = beyond((q - rim.xy) / float2(narrow, 1.), rim.zw, min(rim.z, rim.w));
+                c += (float3(.45, 1., .68) * .45 * gauss(d, .0015) + float3(.04, .40, .20) * fill * ramp(0., -.04, d))
                    * ramp(.012, .038, max(rim.z, rim.w));
             }
             return c;

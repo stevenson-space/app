@@ -91,8 +91,8 @@ Home, or on the ID tab if the student asked to add theirs.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they
-   land in Control Center, travel to the Lock Screen's corners, then one goes to
-   the Action button.
+   land in Control Center, travel to the Lock Screen's corners, then the phone
+   turns to show its side, where they take turns on the Action button.
 8. **Siri** — a voice of light goes round five App Shortcut phrases with the app's
    own answers. Asked for the student ID, it becomes the barcode.
 9. **Alerts** — a bell swings and rings as an alert drops in, and the choice to
