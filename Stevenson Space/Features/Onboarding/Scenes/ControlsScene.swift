@@ -24,7 +24,6 @@ struct ControlsScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var screen = Screen.controlCenter
@@ -142,7 +141,7 @@ struct ControlsScene: View {
         let fade = isShown ? Animation.easeOut(duration: 0.3).delay(0.25) : .easeOut(duration: 0.15)
         return content
             .opacity(isShown ? 1 : 0)
-            .animation(reduceMotion ? nil : fade, value: isShown)
+            .animation(fade, value: isShown)
     }
 
     private func controlCenter(_ metrics: StageMetrics) -> some View {
@@ -216,7 +215,7 @@ struct ControlsScene: View {
     // MARK: - Showing where they go
 
     private func show(_ next: Screen) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+        withAnimation(.easeOut(duration: 0.25)) {
             screen = next
             isHeld = false
             landed = Control.allCases.count
@@ -226,7 +225,7 @@ struct ControlsScene: View {
     /// Plays the screen, then goes on to the next one by itself, unless a finger
     /// has taken over.
     private func play() async {
-        guard !reduceMotion, !voiceOver else {
+        guard !voiceOver else {
             landed = Control.allCases.count
             return isHeld = screen == .actionButton
         }

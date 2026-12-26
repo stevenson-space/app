@@ -6,7 +6,6 @@ import SwiftUI
 struct StudentIDScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isTouched = false
     @State private var isScanned = false
@@ -46,7 +45,7 @@ struct StudentIDScene: View {
             .arrives(after: 0.5)
         }
         .task(id: isTouched) {
-            guard !isTouched, !reduceMotion else { return }
+            guard !isTouched else { return }
             try? await Task.sleep(for: .seconds(0.9))
             guard !Task.isCancelled, flow.scene == .studentID, flow.drag == 0 else { return }
             flow.feel.scan(for: 1.25)

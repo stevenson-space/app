@@ -173,7 +173,6 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 /// A scene's headline and the line under it. The headline comes in letter by
 /// letter out of a blur, and VoiceOver starts from it.
 struct OnboardingWords: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isFocused: Bool
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .largeTitle) private var scale = 1.0
@@ -189,9 +188,8 @@ struct OnboardingWords: View {
                 .font(.system(size: size * min(scale, 1.5) * (verticalSizeClass == .compact ? 0.8 : 1), weight: .light))
                 .tracking(-1)
                 .foregroundStyle(.white)
-                .textRenderer(LetterReveal(progress: reduceMotion ? 1 : progress))
+                .textRenderer(LetterReveal(progress: progress))
                 .minimumScaleFactor(0.6)
-                .opacity(reduceMotion ? progress : 1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isFocused)
             Text(detail)
@@ -206,8 +204,8 @@ struct OnboardingWords: View {
         .padding(.horizontal, 24)
         .accessibilitySortPriority(1)
         .onAppear {
-            // Either way it waits for the last scene's words to clear.
-            withAnimation(reduceMotion ? .easeOut(duration: 0.3).delay(0.25) : .linear(duration: 1).delay(0.3)) { progress = 1 }
+            // Waits for the last scene's words to clear.
+            withAnimation(.linear(duration: 1).delay(0.3)) { progress = 1 }
             isFocused = true
         }
     }
@@ -246,7 +244,6 @@ extension View {
 }
 
 private struct Arrival: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasArrived = false
 
     let delay: Double
@@ -254,9 +251,9 @@ private struct Arrival: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(hasArrived ? 1 : 0)
-            .offset(y: hasArrived || reduceMotion ? 0 : 14)
+            .offset(y: hasArrived ? 0 : 14)
             .onAppear {
-                withAnimation(reduceMotion ? .easeOut(duration: 0.3).delay(0.25) : .smooth(duration: 0.6).delay(delay)) {
+                withAnimation(.smooth(duration: 0.6).delay(delay)) {
                     hasArrived = true
                 }
             }

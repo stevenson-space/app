@@ -113,8 +113,8 @@ clock; `OnboardingLight.metal` computes every mote's place from its number, so
 nothing is stored between frames; `LightRenderer` draws it, with half the motes
 in Low Power Mode or when the phone is hot. Labels laid over the light use the
 same coordinates as the shader, so a formation that moves there has to move in
-its scene too. With Reduce Motion on the pictures hold still and cross-fade, and
-the opening countdown is skipped, as it is for VoiceOver.
+its scene too. The opening countdown is skipped for VoiceOver. Reduce Motion
+changes nothing here, on purpose: the onboarding plays the same with it on.
 
 `OnboardingFeel` plays the haptics, which swell as the light moves and land when
 it settles, and a synthesized bell: a soft C major chord. The bell obeys the

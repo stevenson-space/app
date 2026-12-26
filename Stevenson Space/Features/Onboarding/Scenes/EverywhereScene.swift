@@ -6,7 +6,6 @@ import SwiftUI
 struct EverywhereScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let finish: () -> Void
 
@@ -38,7 +37,6 @@ struct EverywhereScene: View {
     }
 
     private func fill() async {
-        guard !reduceMotion else { return filled = Self.scenes.count }
         try? await Task.sleep(for: .seconds(0.85))
         for index in Self.scenes.indices {
             guard await flow.canPlay(.everywhere) else { return }
@@ -65,8 +63,8 @@ struct EverywhereScene: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .scaleEffect(isFilled || reduceMotion ? 1 : 1.5)
-        .blur(radius: isFilled || reduceMotion ? 0 : 6)
+        .scaleEffect(isFilled ? 1 : 1.5)
+        .blur(radius: isFilled ? 0 : 6)
         .opacity(isFilled ? 1 : 0)
         .accessibilityHint("Shows it again")
         .accessibilityShowsLargeContentViewer()
@@ -110,7 +108,7 @@ struct EverywhereScene: View {
             Image(systemName: "waveform")
                 .font(.system(size: unit * 0.105, weight: .medium))
                 .foregroundStyle(Color(red: 0.78, green: 0.68, blue: 1))
-                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+                .symbolEffect(.variableColor.iterative)
         default:
             Image(systemName: "bell.badge.fill")
                 .font(.system(size: unit * 0.095, weight: .medium))

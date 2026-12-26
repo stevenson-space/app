@@ -10,7 +10,6 @@ struct DayScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var family = BellFamily.standard
@@ -45,7 +44,7 @@ struct DayScene: View {
                         .position(metrics.point(CGFloat(middle(of: block)), -0.255))
                         .transition(.opacity)
                 }
-                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: picked)
+                .animation(.snappy(duration: 0.2), value: picked)
                 Circle()
                     .fill(.white.opacity(0.20))
                     .strokeBorder(.white.opacity(0.55), lineWidth: 1.5)
@@ -54,7 +53,7 @@ struct DayScene: View {
                     .opacity(showsFingertip ? 1 : 0)
                     .position(metrics.point(fingertipX, Self.fingerHeight))
             }
-            .animation(reduceMotion ? .easeInOut(duration: 0.35) : .smooth(duration: 0.8), value: family)
+            .animation(.smooth(duration: 0.8), value: family)
             .arrives(after: 0.55)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(name(of: family)) bell schedule")
@@ -82,7 +81,7 @@ struct DayScene: View {
         }
         .onDisappear { flow.stage.pick(segment: nil) }
         .task(id: isTouched) {
-            guard !isTouched, !reduceMotion, !voiceOver else { return }
+            guard !isTouched, !voiceOver else { return }
             try? await Task.sleep(for: .seconds(1.3))
             await sweep()
             var pause = 0.9

@@ -8,7 +8,6 @@ import SwiftUI
 struct ClassesScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -82,7 +81,7 @@ struct ClassesScene: View {
                 .arrives(after: 0.5)
             }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus == nil)
+        .animation(.smooth(duration: 0.35), value: focus == nil)
         .animation(.easeOut(duration: 0.25), value: isLit)
         .onAppear {
             guard period == nil else { return }

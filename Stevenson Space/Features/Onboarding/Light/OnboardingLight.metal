@@ -13,7 +13,7 @@ using namespace metal;
 struct Uniforms {
     float4 view;       // width, height (px), time, sprite scale
     float4 stage;      // centre x, centre y (px, y down), unit (px), brightness
-    float4 camera;     // yaw, pitch, still (reduce motion), how far a phone has slid from its head to its foot
+    float4 camera;     // yaw, pitch, _, how far a phone has slid from its head to its foot
     float4 morph;      // from, to, mix, stars
     float4 ring;       // progress, seconds since the strike, tint mix, overall light
     float4 ringTint;   // rgb
@@ -264,7 +264,6 @@ static Mote day(Seed m, constant Uniforms &u, constant float4 *segments) {
     float delay = m.a * .25 + m.c * .18;
     float k = easeInOut(delay, .57 + delay, u.day.z);
     float t = u.view.z, focus = u.day.w, picked = u.dayFrom.w;
-    if (u.camera.z > .5) k = step(.5, u.day.z);
     if (k <= 0.) return curtains(m, segments, int(u.day.x), u.dayFrom.rgb, focus, picked, t);
     Mote to = curtains(m, segments + 12, int(u.day.y), u.dayTo.rgb, focus, picked, t);
     if (k >= 1.) return to;
@@ -401,7 +400,7 @@ static Mote glyph(Seed m, constant Uniforms &u, const device GlyphPoint *points,
         float since = u.lunchHalf.w;
         o.p = float3(at * .50 + float2(0., .02),
                      (color.r + color.g + color.b - 1.2) * .045 + (m.c - .5) * .075);
-        o.p.xz = rotate(u.camera.z > .5 ? .2 : .46 * cos(since * 1.45), o.p.xz);
+        o.p.xz = rotate(.46 * cos(since * 1.45), o.p.xz);
         // A gleam crosses it now and then.
         float gleam = at.x * .8 + at.y * .6 + 1.3 - 2.6 * fract(since * .36);
         o.c = color * color * 1.25 + color * .18;
@@ -585,7 +584,7 @@ static Mote bell(Seed m, constant Uniforms &u, const device GlyphPoint *points) 
     float since = u.voice.z;
     bool isClapper = points[m.id].position[1] < -.315;
     float angle = isClapper ? 1.5 * swing(max(since - .11, -1.)) : swing(since);
-    if (u.camera.z < .5) angle += .03 * sin(u.view.z * 1.3);
+    angle += .03 * sin(u.view.z * 1.3);
     float2 pivot = float2(0., .25);
     o.p.xy = pivot + rotate(angle, o.p.xy - pivot);
     o.p.xy = o.p.xy * .76 + float2(0., .155);
@@ -686,11 +685,7 @@ vertex MoteOut moteVertex(uint vid [[vertex_id]],
     // dragged back the way it came.
     float eased = easeInOut(0., 1., clamp(k * 1.55 - m.b * .55, 0., 1.));
     Mote o;
-    if (u.camera.z > .5) {
-        // Reduce Motion: one picture fades out, then the next one in.
-        o = formation(k < .5 ? int(u.morph.x) : int(u.morph.y), m, u, segments, k < .5 ? fromGlyph : toGlyph);
-        o.light *= abs(2. * k - 1.);
-    } else if (eased <= 0.) {
+    if (eased <= 0.) {
         o = formation(int(u.morph.x), m, u, segments, fromGlyph);
     } else {
         o = formation(int(u.morph.y), m, u, segments, toGlyph);
@@ -874,11 +869,10 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
 
 fragment float4 glowFragment(ScreenOut in [[stage_in]], constant Uniforms &u [[buffer(0)]]) {
     float2 q = float2(in.position.x - u.stage.x, u.stage.y - in.position.y) / u.stage.z;
-    float k = u.camera.z > .5 ? step(.5, u.morph.z) : easeInOut(.1, .9, u.morph.z);
+    float k = easeInOut(.1, .9, u.morph.z);
     float3 c = float3(0.);
     if (k < 1.) c += glow(int(u.morph.x), q, u) * (1. - k);
     if (k > 0.) c += glow(int(u.morph.y), q, u) * k;
-    if (u.camera.z > .5) c *= abs(2. * u.morph.z - 1.);
     // A class lighting up sends out a wave of its own.
     float since = u.lunchHalf.y;
     if (since >= 0. && since < 3.) {

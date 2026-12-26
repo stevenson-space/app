@@ -6,7 +6,6 @@ import SwiftUI
 struct AlertsScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var beforeBell = true
     @State private var nightBefore = true
@@ -29,8 +28,8 @@ struct AlertsScene: View {
                 .accessibilityHidden(true)
             if let sample = SampleClass(in: model) {
                 banner(sample.alert, unit: metrics.unit)
-                    .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
-                    .offset(y: hasAlert || reduceMotion ? 0 : -metrics.unit * 0.12)
+                    .scaleEffect(hasAlert ? 1 : 0.86)
+                    .offset(y: hasAlert ? 0 : -metrics.unit * 0.12)
                     .opacity(hasAlert ? 1 : 0)
                     .position(metrics.point(0, -0.23))
                     .accessibilityElement(children: .ignore)
@@ -69,7 +68,7 @@ struct AlertsScene: View {
         }
         .task { await model.refreshNotificationAuthorization() }
         .task {
-            try? await Task.sleep(for: .seconds(reduceMotion ? 0.4 : 1.25))
+            try? await Task.sleep(for: .seconds(1.25))
             guard await flow.canPlay(.alerts) else { return }
             ring()
         }
@@ -80,15 +79,11 @@ struct AlertsScene: View {
 
     private func ring() {
         rungAt = .now
-        if reduceMotion {
-            flow.feel.snap()
-        } else {
-            flow.stage.swingBell()
-            flow.feel.swingBell()
-        }
+        flow.stage.swingBell()
+        flow.feel.swingBell()
         guard !hasAlert else { return }
         // Lands as the clapper first meets the bell.
-        withAnimation(reduceMotion ? .easeOut(duration: 0.3) : .spring(duration: 0.55, bounce: 0.3).delay(0.27)) { hasAlert = true }
+        withAnimation(.spring(duration: 0.55, bounce: 0.3).delay(0.27)) { hasAlert = true }
     }
 
     // MARK: - Turning them on

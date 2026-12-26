@@ -10,7 +10,6 @@ struct WidgetsScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var screen = Screen.home
@@ -64,7 +63,7 @@ struct WidgetsScene: View {
     /// Lands the screen's widgets, then goes on from the Home Screen to the Lock
     /// Screen by itself, unless a finger has taken over.
     private func drop() async {
-        guard !reduceMotion, !voiceOver else { return landed = 2 }
+        guard !voiceOver else { return landed = 2 }
         let spots: [(x: Float, y: Float)] = screen == .home ? [(-0.135, 0.20), (0.135, 0.20)] : [(-0.08, -0.02), (0.19, -0.02)]
         for (index, spot) in spots.enumerated() {
             // The first waits for the phone to form.
@@ -190,7 +189,7 @@ struct WidgetsScene: View {
             Text(TimeDisplay.countdown(max(sample.remaining - context.date.timeIntervalSince(start), 0)))
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))
-                .animation(reduceMotion ? nil : .snappy, value: context.date)
+                .animation(.snappy, value: context.date)
         }
     }
 

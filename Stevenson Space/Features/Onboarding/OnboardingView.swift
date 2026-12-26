@@ -8,7 +8,6 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(SceneNavigation.self) private var navigation
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var flow = OnboardingFlow()
@@ -33,7 +32,7 @@ struct OnboardingView: View {
                             .id(flow.scene)
                             // Gone before the next one's words come in over it.
                             .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.18))))
-                    } else if !reduceMotion, !voiceOver {
+                    } else if !voiceOver {
                         // Whose countdown this is, where the first headline will be.
                         OnboardingWords(headline: "Stevenson Space", size: 38, detail: "")
                             .frame(maxHeight: .infinity, alignment: .bottom)
@@ -54,7 +53,6 @@ struct OnboardingView: View {
         .onTapGesture { ring() }
         .environment(flow)
         .environment(\.colorScheme, .dark)
-        .onChange(of: reduceMotion, initial: true) { flow.stage.isStill = reduceMotion }
         .task { await flow.feel.prepare() }
         .onChange(of: isLit) {
             opening = Task { await countDown() }
@@ -83,13 +81,13 @@ struct OnboardingView: View {
     // MARK: - The first bell
 
     /// The last three seconds before a bell. Decorative, so it is skipped for
-    /// VoiceOver and Reduce Motion, which start from the ring itself.
+    /// VoiceOver, which starts from the ring itself.
     private func countDown() async {
         if !flow.isOpen {
             flow.stage.place(in: CGRect(x: 0, y: screen.height * 0.12, width: screen.width, height: screen.height * 0.5),
                              unit: min(screen.width, screen.height * 0.5 / RingScene.height, 560), darkBelow: nil)
         }
-        if !reduceMotion && !voiceOver {
+        if !voiceOver {
             for (index, digit) in ["3", "2", "1"].enumerated() {
                 guard !Task.isCancelled, !flow.isOpen else { return }
                 flow.stage.show(.digit(digit), over: index == 0 ? 0.6 : 0.36)
@@ -121,23 +119,17 @@ struct OnboardingView: View {
         Task {
             // Home builds its first frame now, before the light starts to move.
             try? await Task.sleep(for: .seconds(0.05))
-            if reduceMotion {
-                withAnimation(.easeInOut(duration: 0.4)) { lightOpacity = 0 }
-                flow.feel.strike()
-                try? await Task.sleep(for: .seconds(0.45))
-            } else {
-                flow.stage.show(.point, over: 0.55)
-                flow.feel.gather()
-                if let dial = navigation.homeDialFrame { flow.stage.approach(dial) }
-                try? await Task.sleep(for: .seconds(0.58))
-                let dial = navigation.homeDialFrame
-                flow.stage.setRing(from: moment.start, to: moment.end)
-                flow.stage.land(on: dial, tint: dialTint)
-                flow.feel.strike()
-                try? await Task.sleep(for: .seconds(dial == nil ? 1.15 : 1.7))
-                withAnimation(.easeInOut(duration: 0.5)) { lightOpacity = 0 }
-                try? await Task.sleep(for: .seconds(0.5))
-            }
+            flow.stage.show(.point, over: 0.55)
+            flow.feel.gather()
+            if let dial = navigation.homeDialFrame { flow.stage.approach(dial) }
+            try? await Task.sleep(for: .seconds(0.58))
+            let dial = navigation.homeDialFrame
+            flow.stage.setRing(from: moment.start, to: moment.end)
+            flow.stage.land(on: dial, tint: dialTint)
+            flow.feel.strike()
+            try? await Task.sleep(for: .seconds(dial == nil ? 1.15 : 1.7))
+            withAnimation(.easeInOut(duration: 0.5)) { lightOpacity = 0 }
+            try? await Task.sleep(for: .seconds(0.5))
             flow.stage.putOut()
             navigation.finishOnboarding()
         }

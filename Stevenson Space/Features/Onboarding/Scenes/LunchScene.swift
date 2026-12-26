@@ -10,7 +10,6 @@ struct LunchScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The schedule as it was before the first choice here. Every choice starts
@@ -47,7 +46,7 @@ struct LunchScene: View {
                         .accessibilitySortPriority(1)
                 }
             }
-            .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: placement)
+            .animation(.smooth(duration: 0.4), value: placement)
         } actions: {
             Button(placement == nil ? "I’m not sure yet" : "Continue") { flow.go(to: .classes) }
                 .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: placement == nil))
@@ -120,7 +119,7 @@ struct LunchScene: View {
                     .accessibilityHidden(true)
             }
         }
-        .animation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.12), value: placement)
+        .animation(.spring(duration: 0.9, bounce: 0.12), value: placement)
     }
 
     private func place(of period: Int, chosen: Int?) -> CGFloat {

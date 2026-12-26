@@ -127,8 +127,6 @@ final class LightStage {
     /// Stage units to the edge of the ring, for placing it on Home's dial.
     static let ringRadius = 0.285
 
-    /// Reduce Motion: still pictures that cross-fade.
-    var isStill = false
     /// Where the finger is, in the light's own coordinates.
     private(set) var touch: CGPoint?
     /// Whether the light is sharing the screen with Home beneath it.
@@ -268,7 +266,7 @@ final class LightStage {
         self.unit.target = unit
         darkness.target = darkBelow == nil ? 0 : 1
         if let darkBelow { self.darkBelow.target = darkBelow }
-        if !hasFrame || isStill {
+        if !hasFrame {
             hasFrame = true
             for path in [\LightStage.centerX, \.centerY, \.unit, \.darkBelow, \.darkness] {
                 self[keyPath: path].snap(to: self[keyPath: path].target)
@@ -282,14 +280,14 @@ final class LightStage {
         if form == .controls, self.form.from != form, self.form.to != form { move(to: .controlCenter, atOnce: true) }
         requested = form
         guard let glyph = form.glyph, let sampleGlyph else {
-            self.form.show(form, over: isStill ? 0.5 : duration)
+            self.form.show(form, over: duration)
             return
         }
         Task {
             await sampleGlyph(glyph)
             // Something else may have been asked for while it was being drawn.
             guard requested == form else { return }
-            self.form.show(form, over: isStill ? 0.5 : duration)
+            self.form.show(form, over: duration)
         }
     }
 
@@ -311,7 +309,7 @@ final class LightStage {
     func strike() {
         requested = .ring
         form.cut(to: .ring)
-        struckAt = isStill ? nil : time
+        struckAt = time
         ringProgress.snap(to: 0)
     }
 
@@ -321,7 +319,7 @@ final class LightStage {
     }
 
     func show(_ day: LightDay) {
-        self.day.show(day, over: isStill ? 0.4 : 1.0)
+        self.day.show(day, over: 1)
     }
 
     /// Picks out one period of the day.
@@ -344,14 +342,12 @@ final class LightStage {
     /// Sends out the wave of a class lighting up. Its picture starts to turn
     /// then too, but one that takes over from another goes on from where that was.
     func ignite() {
-        guard !isStill else { return }
         litAt = time
         if form.to.glyph?.kind != .emoji { swungAt = time }
     }
 
     /// Sends a ripple out through the light, from a place in stage units.
     func pulse(from x: Float, _ y: Float) {
-        guard !isStill else { return }
         pulsedAt = time
         pulsePoint = SIMD2(x, y)
         pulseForm = form.to
@@ -370,7 +366,7 @@ final class LightStage {
         for (index, rim) in place.rims.enumerated() {
             for axis in 0..<4 { rims[index][axis].target = Double(rim[axis]) }
         }
-        guard isStill || atOnce else { return }
+        guard atOnce else { return }
         slide.snap(to: slide.target)
         for index in rims.indices {
             for axis in 0..<4 { rims[index][axis].snap(to: rims[index][axis].target) }
@@ -387,7 +383,7 @@ final class LightStage {
 
     /// Sets the bell swinging.
     func swingBell() {
-        if !isStill { swungBellAt = time }
+        swungBellAt = time
     }
 
     /// A place in stage units, in the light view's points.
@@ -398,7 +394,7 @@ final class LightStage {
     func setTouch(_ point: CGPoint?) {
         touch = point
         if let point { touchPoint = point }
-        push.target = point == nil || isStill ? 0 : 1
+        push.target = point == nil ? 0 : 1
     }
 
     /// Drifts to where the last bell will be struck.
@@ -454,7 +450,7 @@ final class LightStage {
             scan.target = height
         } else {
             scanPhase += delta * 1.3
-            scan.target = isStill ? -0.04 : -0.17 * cos(scanPhase)
+            scan.target = -0.17 * cos(scanPhase)
         }
         for path in Self.springs { self[keyPath: path].advance(by: delta) }
         for index in lunch.indices { lunch[index].advance(by: delta) }
@@ -480,21 +476,19 @@ final class LightStage {
     }
 
     func uniforms(size: CGSize, scale: Double, brightness: Double) -> LightUniforms {
-        // Still pictures show the same instant every time.
-        let clock = isStill ? 4 : time
         let progress = form.progress
         let sway = (yaw: form.from.sway.yaw + (form.to.sway.yaw - form.from.sway.yaw) * progress,
                     pitch: form.from.sway.pitch + (form.to.sway.pitch - form.from.sway.pitch) * progress)
         // Home's dial is flat, so the ring turns to face it.
         let swing = isLanding ? 1 - ringTintMix.value : 1
-        let yaw = (isStill ? 0.10 : 0.26 * sin(time * 0.62 + 0.4) + 0.30 * tilt.x) * sway.yaw * swing
-        let pitch = (isStill ? 0.05 : 0.13 * cos(time * 0.5) + 0.22 * tilt.y) * sway.pitch * swing
+        let yaw = (0.26 * sin(time * 0.62 + 0.4) + 0.30 * tilt.x) * sway.yaw * swing
+        let pitch = (0.13 * cos(time * 0.5) + 0.22 * tilt.y) * sway.pitch * swing
         let unitPixels = unit.value * scale
 
         var uniforms = LightUniforms()
-        uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(clock), Float(unitPixels / 888 * 1.35))
+        uniforms.view = SIMD4(Float(size.width), Float(size.height), Float(time), Float(unitPixels / 888 * 1.35))
         uniforms.stage = SIMD4(Float(centerX.value * scale), Float(centerY.value * scale), Float(max(unitPixels, 1)), Float(brightness))
-        uniforms.camera = SIMD4(Float(yaw), Float(pitch), isStill ? 1 : 0, Float(slide.value))
+        uniforms.camera = SIMD4(Float(yaw), Float(pitch), 0, Float(slide.value))
         uniforms.morph = SIMD4(form.from.index, form.to.index, Float(progress), Float(max(stars.value, 0)))
         uniforms.ring = SIMD4(Float(min(max(ringProgress.value, 0), 1)), Float(since(struckAt) ?? 100),
                               Float(min(max(ringTintMix.value, 0), 1)), Float(max(light.value, 0)))

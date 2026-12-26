@@ -13,7 +13,6 @@ struct SiriScene: View {
 
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
     @State private var exchange: Exchange?
@@ -105,14 +104,13 @@ struct SiriScene: View {
             try? await Task.sleep(for: .seconds(0.55))
             if let answer = exchange.answer {
                 await say(answer, answering: true)
-                // Said all at once, it takes longer to read.
-                try? await Task.sleep(for: .seconds(reduceMotion ? 4 : 2))
+                try? await Task.sleep(for: .seconds(2))
             } else {
                 await openStudentID()
             }
             guard await flow.canPlay(.siri) else { return }
             move(by: 1)
-            flow.stage.speak(reduceMotion ? 0.5 : 0.12, answering: false)
+            flow.stage.speak(0.12, answering: false)
             try? await Task.sleep(for: .seconds(0.4))
         }
     }
@@ -133,13 +131,6 @@ struct SiriScene: View {
     }
 
     private func say(_ text: String, answering: Bool) async {
-        guard !reduceMotion else {
-            guard await flow.canPlay(.siri) else { return }
-            withAnimation(.easeOut(duration: 0.3)) {
-                if answering { answered = .max } else { asked = .max }
-            }
-            return flow.stage.speak(0.5, answering: answering)
-        }
         let isFelt = isFelt
         for (index, word) in text.split(separator: " ").enumerated() {
             guard await flow.canPlay(.siri) else { return }
