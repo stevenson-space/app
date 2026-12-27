@@ -176,6 +176,7 @@ public enum ScheduleStyle {
         ("🩰", ["dance", "ballet", "jazz"], [], ["technical skills"]),
         ("📰", ["journal"], [], ["current events"]),
         ("🖌️", ["drawing", "painting"], [], []),
+        ("🌍", [], [], ["spanish language arts", "chinese language arts"]),
         ("🎨", ["art", "design", "illustrat"], [], ["mixed media"]),
         ("📜", ["mytholog", "folklore", "religion", "philosoph"], [], []),
         ("🏛️", ["govern", "gov", "histor", "civic", "politic"],
