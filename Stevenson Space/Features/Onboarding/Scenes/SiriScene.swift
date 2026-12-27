@@ -28,11 +28,16 @@ struct SiriScene: View {
                 // VoiceOver stays on this one, and goes through them at its own pace.
                 ZStack {
                     ZStack {
-                        line("“\(exchange.question)”", said: asked, metrics: metrics)
-                            .opacity(0.72)
-                            .frame(maxHeight: metrics.unit * 0.2, alignment: .bottom)
-                            // Clear of the barcode.
-                            .position(metrics.point(0, 0.325))
+                        VStack(spacing: metrics.unit * 0.015) {
+                            Text("Example")
+                                .font(.system(size: max(metrics.unit * 0.034, 11)))
+                                .foregroundStyle(.white.opacity(0.8))
+                            line("“\(exchange.question)”", said: asked, metrics: metrics)
+                        }
+                        .opacity(0.72)
+                        .frame(maxHeight: metrics.unit * 0.2, alignment: .bottom)
+                        // Clear of the barcode.
+                        .position(metrics.point(0, 0.325))
                         line(exchange.answer ?? "", said: answered, metrics: metrics)
                             .fontWeight(.medium)
                             .frame(maxHeight: metrics.unit * 0.2, alignment: .top)
