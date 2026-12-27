@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The ID tab: a barcode of light with a beam to run over it. Until it is
 /// touched, the beam reads it once and the light answers with a tick. The
-/// pattern is made up, and the words say where the real one comes from.
+/// pattern is made up: the real one is added on the ID tab.
 struct StudentIDScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
@@ -22,8 +22,8 @@ struct StudentIDScene: View {
                 .position(metrics.point(0, -0.24))
                 .accessibilityHidden(true)
         } words: {
-            OnboardingWords(headline: "Your ID,\non your phone.",
-                            detail: "Add it once from Infinite Campus,\nthen scan your phone, not your card.")
+            OnboardingWords(headline: "Your ID,\neven offline.",
+                            detail: "It’s one tap away\non your Lock Screen.")
         } actions: {
             Group {
                 Button("Continue") { flow.go(to: .lunch) }
