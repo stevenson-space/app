@@ -12,7 +12,8 @@ struct RingScene: View {
     @State private var previewStart = Date.now
 
     var body: some View {
-        let moment = RingMoment.now(in: model) ?? .preview(in: model, startingAt: previewStart)
+        let present = RingMoment.now(in: model)
+        let moment = present ?? .preview(in: model, startingAt: previewStart)
 
         OnboardingPage(height: Self.height) { metrics in
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -26,9 +27,15 @@ struct RingScene: View {
                     Text(moment.label)
                         .font(.system(size: metrics.unit * 0.042))
                         .foregroundStyle(Color(red: 0.87, green: 0.76, blue: 0.58))
+                    if present == nil {
+                        Text("Example countdown")
+                            .font(.system(size: max(metrics.unit * 0.032, 11)))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .padding(.top, metrics.unit * 0.012)
+                    }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(TimeDisplay.spokenDuration(remaining)) \(moment.label)")
+                .accessibilityLabel((present == nil ? "Example countdown: " : "") + "\(TimeDisplay.spokenDuration(remaining)) \(moment.label)")
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
