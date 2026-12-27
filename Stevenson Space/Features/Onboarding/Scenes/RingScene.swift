@@ -36,8 +36,7 @@ struct RingScene: View {
             .foregroundStyle(.white)
             .arrives(after: 0.25)
         } words: {
-            OnboardingWords(headline: "Every bell,\ncounted down.",
-                            detail: "To the second, from first bell to last.")
+            OnboardingWords(headline: "When’s\nthe bell?")
         } actions: {
             Button("Continue") { flow.go(to: .day) }
                 .buttonStyle(OnboardingPrimaryButtonStyle())

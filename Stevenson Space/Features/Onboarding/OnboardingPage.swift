@@ -171,7 +171,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
 // MARK: - Words
 
-/// A scene's headline and the line under it. The headline comes in letter by
+/// A scene's headline and, for most, a line under it. The headline comes in letter by
 /// letter out of a blur, and VoiceOver starts from it.
 struct OnboardingWords: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -182,7 +182,7 @@ struct OnboardingWords: View {
 
     let headline: String
     var size: CGFloat = 44
-    let detail: String
+    var detail: String?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -194,12 +194,14 @@ struct OnboardingWords: View {
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isFocused)
-            Text(detail)
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.68))
-                .id(detail)
-                .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
-                .arrives(after: 0.6)
+            if let detail {
+                Text(detail)
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .id(detail)
+                    .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
+                    .arrives(after: 0.6)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

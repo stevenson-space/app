@@ -35,7 +35,7 @@ struct OnboardingView: View {
                             .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.18))))
                     } else if !voiceOver {
                         // Whose countdown this is, where the first headline will be.
-                        OnboardingWords(headline: "Stevenson Space", size: 38, detail: "")
+                        OnboardingWords(headline: "Stevenson Space", size: 38)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                             .padding(.bottom, screen.height * 0.17)
                             .transition(.opacity)
