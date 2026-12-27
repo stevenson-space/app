@@ -30,7 +30,8 @@ struct AlertsScene: View {
                 .accessibilityHidden(true)
             ZStack {
                 if let example {
-                    banner(example, unit: metrics.unit)
+                    // Text has to stay readable when a short screen shrinks the bell.
+                    banner(example, unit: min(max(metrics.unit, 330), metrics.size.width))
                         .id(example)
                         .transition(.opacity)
                         .accessibilityElement(children: .ignore)
