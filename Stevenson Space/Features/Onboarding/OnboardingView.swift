@@ -85,6 +85,7 @@ struct OnboardingView: View {
     /// The last three seconds before a bell. Decorative, so it is skipped for
     /// VoiceOver, which starts from the ring itself.
     private func countDown() async {
+        guard !flow.isLeaving else { return }
         if !flow.isOpen {
             flow.stage.place(in: CGRect(x: 0, y: screen.height * 0.12, width: screen.width, height: screen.height * 0.5),
                              unit: min(screen.width, screen.height * 0.5 / RingScene.height, 560), darkBelow: nil)
@@ -104,7 +105,7 @@ struct OnboardingView: View {
     }
 
     private func ring() {
-        guard isLit, !flow.isOpen else { return }
+        guard isLit, !flow.isOpen, !flow.isLeaving else { return }
         opening?.cancel()
         withAnimation(.easeOut(duration: 0.3)) { flow.open() }
     }
@@ -154,9 +155,8 @@ struct OnboardingView: View {
     }
 }
 
-/// Back, how far along this is, and the way out, which is there from the first
-/// frame: past the show to set-up, past set-up to the rest of the phone, and
-/// from there to the app.
+/// Back, how far along this is, and the way out to the app, which is there from
+/// the first frame.
 private struct OnboardingTopBar: View {
     @Environment(OnboardingFlow.self) private var flow
 
@@ -183,12 +183,10 @@ private struct OnboardingTopBar: View {
                         .fontWeight(.semibold)
                 }
                 Spacer()
-                switch flow.scene {
-                case .ring, .day, .studentID: Button("Skip Intro") { flow.go(to: .lunch) }
-                case .lunch: Button("Skip Setup") { flow.go(to: .widgets) }
-                case .widgets, .controls, .siri: Button("Skip", action: leave)
-                // These have a way on of their own by the main button.
-                case .classes, .alerts, .everywhere: EmptyView()
+                // The last scene has nothing left to skip.
+                if flow.scene != .everywhere {
+                    Button("Skip", action: leave)
+                        .accessibilityHint("Opens the app")
                 }
             }
             .buttonStyle(OnboardingQuietButtonStyle())
