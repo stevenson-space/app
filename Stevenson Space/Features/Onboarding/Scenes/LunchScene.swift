@@ -68,13 +68,13 @@ struct LunchScene: View {
 
     /// Half a period for lunch leaves the other half to ask about.
     private func question(_ placement: LunchPlacement?) -> String {
-        guard let placement, let remaining = placement.remainingHalf else { return "When do you eat?" }
+        guard let placement, let remaining = placement.remainingHalf else { return "When’s your lunch?" }
         return "What do you do in \(placement.period)\(remaining.rawValue)?"
     }
 
     private func detail(_ placement: LunchPlacement?) -> String {
         guard let placement else {
-            return "Tap your lunch period. It sets your bells."
+            return "Choose your lunch period to personalize your schedule."
         }
         guard let remaining = placement.remainingHalf else { return menu }
         return otherHalfSummary(placement, halfName: "\(placement.period)\(remaining.rawValue)")
