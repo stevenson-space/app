@@ -183,6 +183,8 @@ struct OnboardingWords: View {
     let headline: String
     var size: CGFloat = 44
     var detail: String?
+    /// Something to know about it, in smaller type.
+    var note: String?
 
     var body: some View {
         VStack(spacing: 10) {
@@ -201,6 +203,12 @@ struct OnboardingWords: View {
                     .id(detail)
                     .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
                     .arrives(after: 0.6)
+            }
+            if let note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .arrives(after: 0.75)
             }
         }
         .multilineTextAlignment(.center)
