@@ -51,7 +51,7 @@ struct LunchScene: View {
             // Only when the words move over for another question.
             .fadesInPlace(on: [placement != nil, placement?.remainingHalf != nil])
         } actions: {
-            Button(placement == nil ? "I’m not sure yet" : "Continue") { flow.go(to: .classes) }
+            Button("Continue") { flow.go(to: .classes) }
                 .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: placement == nil))
                 .arrives(after: 0.5)
         }
