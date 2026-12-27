@@ -37,7 +37,7 @@ struct ClassesScene: View {
         // The keyboard and the matches leave little room, so the light gives way.
         OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, turnsPages: false, holdsActions: focus == nil,
                        stageTouch: { point, _ in if point != nil { focus = nil } }) { metrics in
-            ZStack {
+            OnTheLight {
                 if let current, !isLit {
                     Text(String(current.period))
                         .font(.system(size: metrics.unit * 0.15, weight: .semibold, design: .rounded))
@@ -451,6 +451,25 @@ struct ClassesScene: View {
             // A free period that gets a name is a class again.
             if isNamed { config.freePeriods.remove(period) }
             config.customizations[key] = details.isEmpty ? nil : details
+        }
+    }
+}
+
+/// Keeps what it holds at the centre of the light, which takes longer than the
+/// page does to make room for the keyboard.
+private struct OnTheLight<Content: View>: View {
+    @Environment(OnboardingFlow.self) private var flow
+
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { geometry in
+            TimelineView(.animation) { _ in
+                let stage = geometry.frame(in: .global)
+                let light = flow.stage.point(0, 0)
+                ZStack { content }
+                    .position(x: light.x - stage.minX, y: light.y - stage.minY)
+            }
         }
     }
 }
