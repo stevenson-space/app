@@ -68,8 +68,8 @@ struct DayScene: View {
             VStack(spacing: 18) {
                 families
                     .arrives(after: 0.65)
-                OnboardingWords(headline: "The right bells,\nevery day.",
-                                detail: "Late Arrival, assemblies, days off.\nThe app already knows.")
+                OnboardingWords(headline: "The right schedule,\nevery day.", size: 38,
+                                detail: "Late arrival, assemblies, days off.")
             }
         } actions: {
             Button("Continue") { flow.go(to: .studentID) }
