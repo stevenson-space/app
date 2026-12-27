@@ -87,8 +87,7 @@ and Explore.
    and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
    saved as it is chosen.
 5. **Classes** — tap a subject or type a name, and the light forms its emoji.
-   The next class follows by itself, as the button fills up to show. Rooms are
-   optional, and any class can wait.
+   Rooms are optional, and any class can wait.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they

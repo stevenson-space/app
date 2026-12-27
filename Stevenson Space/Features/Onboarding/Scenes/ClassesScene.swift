@@ -3,13 +3,10 @@ import SwiftUI
 
 /// The student's classes, one at a time. Each starts as a blank world with its
 /// period's number; naming it collapses the world and forms it again as the
-/// class's emoji, on the next note up. A tap on a subject is all it takes: the
-/// next class follows by itself.
+/// class's emoji, on the next note up.
 struct ClassesScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
-    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
-    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.scenePhase) private var scenePhase
 
@@ -22,8 +19,6 @@ struct ClassesScene: View {
     @State private var room = ""
     /// Whether the class on show has caught light.
     @State private var isLit = false
-    /// When a subject was last tapped for a class that had none.
-    @State private var pickedAt: Date?
     /// Whether the class has been up long enough for a tap to be meant for it.
     @State private var isReady = false
     @FocusState private var focus: Field?
@@ -69,8 +64,7 @@ struct ClassesScene: View {
                     Button(isLit ? (next == nil ? "Continue" : "Next class") : "I’m not sure yet") {
                         advance(to: next)
                     }
-                    .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit, fillsFrom: next == nil ? nil : pickedAt,
-                                                              fillTime: Self.pause))
+                    .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
                     .contentTransition(.opacity)
                     .allowsHitTesting(isReady)
                     if next != nil {
@@ -92,21 +86,12 @@ struct ClassesScene: View {
         // The keyboard has no place over the last bell, or over Home.
         .onChange(of: flow.isLeaving) { focus = nil }
         .onChange(of: focus) { old, new in
-            if new != nil { pickedAt = nil }
             if new == nil, old != nil { finishTyping(slots) }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { save() }
         }
         .onDisappear(perform: save)
-        .task(id: pickedAt) {
-            guard pickedAt != nil else { return }
-            try? await Task.sleep(for: .seconds(Self.pause))
-            // This scene is still here for a moment after another has taken over.
-            guard !Task.isCancelled, !flow.isLeaving, flow.scene == .classes,
-                  let current, let next = next(after: current, in: slots) else { return }
-            advance(to: next)
-        }
         .task(id: period) {
             // A tap that lands as the class changes was meant for the one before.
             isReady = false
@@ -194,7 +179,6 @@ struct ClassesScene: View {
                         let subjects = stride(from: row, to: matches.count, by: rows).map { matches[$0] }
                         ForEach(subjects.filter { !taken.contains($0) }, id: \.self) { subject in
                             chip(subject, emoji: ScheduleStyle.subjectEmoji(subject), isSelected: subject == name) {
-                                moveOnSoon()
                                 name = subject
                                 focus = nil
                                 light(slots)
@@ -208,10 +192,6 @@ struct ClassesScene: View {
             .padding(.horizontal, 20)
         }
         .scrollIndicators(.hidden)
-        // Looking for another subject, so the class isn't settled yet.
-        .onScrollPhaseChange { _, phase in
-            if phase == .interacting { pickedAt = nil }
-        }
         .frame(minHeight: rows == 2 ? 96 : 44)
         // Each class starts again from the first subject, and each search from
         // its best match.
@@ -280,21 +260,9 @@ struct ClassesScene: View {
 
     // MARK: - Moving and saving
 
-    /// How long a named class stays: enough to see what the light makes of it,
-    /// and to stop for a room.
-    private static let pause = 1.6
-
     /// The next class still without a name.
     private func next(after slot: ClassSlot, in slots: [ClassSlot]) -> ClassSlot? {
         slots.first { $0.period > slot.period && !$0.isLit(in: model.config) }
-    }
-
-    /// Goes on to the next class by itself, but only from one that was blank:
-    /// a student who came back to change something stays there. VoiceOver and
-    /// Switch Control would lose their place, so with them it waits to be told.
-    private func moveOnSoon() {
-        guard !voiceOver, !switchControl else { return }
-        if !isLit || pickedAt != nil { pickedAt = .now }
     }
 
     private func advance(to next: ClassSlot?) {
@@ -310,7 +278,6 @@ struct ClassesScene: View {
     private func show(_ slot: ClassSlot?) {
         guard let slot else { return }
         focus = nil
-        pickedAt = nil
         period = slot.period
         name = slot.name(in: model.config) ?? ""
         room = model.config.customization(for: .period(slot.period))?.room ?? ""
@@ -334,7 +301,6 @@ struct ClassesScene: View {
             show(slot)
             return
         }
-        moveOnSoon()
         // The class it had is kept, for when it is one again.
         save()
         model.updateConfig { $0.freePeriods.insert(slot.period) }

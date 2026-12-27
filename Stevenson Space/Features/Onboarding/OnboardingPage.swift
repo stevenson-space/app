@@ -305,14 +305,11 @@ private struct Arrival: ViewModifier {
 
 // MARK: - Buttons
 
-/// The one thing to do next, quieter when that is to pass on a question. When
-/// it is about to happen by itself, the button fills up as the time runs out.
+/// The one thing to do next, quieter when that is to pass on a question.
 struct OnboardingPrimaryButtonStyle: ButtonStyle {
     static let color = Color(red: 0.953, green: 0.945, blue: 0.929)
 
     var isQuiet = false
-    var fillsFrom: Date?
-    var fillTime = 0.0
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -322,37 +319,11 @@ struct OnboardingPrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background {
-                if let fillsFrom, !isQuiet {
-                    FillingCapsule(time: fillTime).id(fillsFrom)
-                } else {
-                    Capsule().fill(isQuiet ? .white.opacity(0.13) : Self.color)
-                }
-            }
+            .background(isQuiet ? .white.opacity(0.13) : Self.color, in: .capsule)
             .contentShape(.capsule)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.snappy(duration: 0.2), value: configuration.isPressed)
             .animation(.smooth(duration: 0.3), value: isQuiet)
-    }
-}
-
-private struct FillingCapsule: View {
-    @State private var isFull = false
-
-    let time: Double
-
-    var body: some View {
-        Rectangle()
-            .fill(OnboardingPrimaryButtonStyle.color.opacity(0.62))
-            .overlay {
-                Rectangle()
-                    .fill(OnboardingPrimaryButtonStyle.color)
-                    .scaleEffect(x: isFull ? 1 : 0, anchor: .leading)
-            }
-            .clipShape(.capsule)
-            .onAppear {
-                withAnimation(.linear(duration: time)) { isFull = true }
-            }
     }
 }
 
