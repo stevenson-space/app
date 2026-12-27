@@ -89,6 +89,9 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
             let metrics = StageMetrics(size: geometry.size, height: height)
             // One stack, so that no layer takes the touches of those under it.
             ZStack { overlay(metrics) }
+                // Otherwise the first label or button on the light takes the whole
+                // stage as its own frame, and is pressed wherever its middle is.
+                .accessibilityElement(children: .contain)
                 // Labels on the light can't outgrow it. The words below say it all.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
