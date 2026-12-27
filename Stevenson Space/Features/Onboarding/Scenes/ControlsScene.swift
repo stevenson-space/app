@@ -71,7 +71,9 @@ struct ControlsScene: View {
                 OnboardingWords(headline: headline,
                                 detail: screen == .actionButton
                                     ? "If your iPhone has one, it can open your\nstudent ID, schedule or lunch menu."
-                                    : "Controls for your student ID,\nschedule and lunch menu.")
+                                    : "Controls for your student ID,\nschedule and lunch menu.",
+                                // Not away from the choice that was just made.
+                                takesFocus: !isTouched)
                     // A new headline comes in letter by letter, as a scene’s first one does.
                     .id(screen)
                     .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))

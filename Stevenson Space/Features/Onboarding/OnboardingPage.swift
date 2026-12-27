@@ -194,6 +194,8 @@ struct OnboardingWords: View {
     var detail: String?
     /// Something to know about it, in smaller type.
     var note: String?
+    /// Whether VoiceOver goes to the headline as it comes up.
+    var takesFocus = true
 
     var body: some View {
         VStack(spacing: 10) {
@@ -227,7 +229,7 @@ struct OnboardingWords: View {
         .onAppear {
             // Waits for the last scene's words to clear.
             withAnimation(.linear(duration: 1).delay(0.3)) { progress = 1 }
-            isFocused = true
+            if takesFocus { isFocused = true }
         }
     }
 }
