@@ -103,7 +103,7 @@ Scenes 6 to 10 use `SampleClass`: the student's first named class, or 2nd period
 if they named none, a few minutes before its bell.
 
 It never asks for an account, a name, an email, or a location. Notification
-permission is requested only when a student taps **Turn on alerts**, and the
+permission is requested only when a student taps **Turn on notifications**, and the
 student ID is left to its own tab because it needs a screenshot nobody has to
 hand. Settings → About → **Guided Setup** plays it all again.
 

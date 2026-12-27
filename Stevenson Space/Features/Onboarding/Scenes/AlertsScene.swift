@@ -39,8 +39,8 @@ struct AlertsScene: View {
             }
         } words: {
             VStack(spacing: 18) {
-                OnboardingWords(headline: "It rings\nbefore the bell.",
-                                detail: "An alert says what’s next, and when.")
+                OnboardingWords(headline: "Notifications\nbefore the bell.",
+                                detail: "Get a reminder before class ends or when tomorrow’s schedule is different.")
                 if !alertsAreOn, !model.notificationAuthDenied {
                     alertChoices
                         .arrives(after: 0.85)
@@ -52,11 +52,11 @@ struct AlertsScene: View {
                     Button("Continue", action: goOn)
                         .buttonStyle(OnboardingPrimaryButtonStyle())
                     if model.notificationAuthDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                        Link("Allow alerts in Settings", destination: url)
+                        Link("Allow notifications in Settings", destination: url)
                             .buttonStyle(OnboardingQuietButtonStyle())
                     }
                 } else {
-                    Button("Turn on alerts", action: turnOnAlerts)
+                    Button("Turn on notifications", action: turnOnAlerts)
                         .buttonStyle(OnboardingPrimaryButtonStyle())
                         .disabled(isAsking || !(beforeBell || nightBefore))
                         .opacity(beforeBell || nightBefore ? 1 : 0.4)
