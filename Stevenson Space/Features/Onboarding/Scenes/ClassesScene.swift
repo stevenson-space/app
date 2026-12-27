@@ -73,13 +73,13 @@ struct ClassesScene: View {
                 let next = next(after: current, in: slots)
                 Group {
                     Button(isLit ? (next == nil ? "Continue" : "Next period") : "Skip this period") {
-                        advance(to: next)
+                        advance(to: next, slots: slots)
                     }
                     .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
                     .contentTransition(.opacity)
                     .allowsHitTesting(isReady)
                     if next != nil, focus == nil {
-                        Button("Finish later") { advance(to: nil) }
+                        Button("Finish later") { advance(to: nil, slots: slots) }
                             .buttonStyle(OnboardingQuietButtonStyle())
                     }
                 }
@@ -144,14 +144,21 @@ struct ClassesScene: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.white.opacity(0.68))
                 .accessibilityHidden(true)
-            TextField("", text: $name, prompt: Text(isFree(slot) ? "Free period" : "Enter a class name").foregroundStyle(.white.opacity(0.68)))
+            // A vertical field, so that Return keeps the keyboard up for the next
+            // name. From a hardware keyboard it is submitted instead.
+            TextField("", text: $name, prompt: Text(isFree(slot) ? "Free period" : "Enter a class name").foregroundStyle(.white.opacity(0.68)),
+                      axis: .vertical)
+                .lineLimit(1...2)
                 .foregroundStyle(.white)
                 .textInputAutocapitalization(.words)
                 // It would turn "apush" into something else.
                 .autocorrectionDisabled()
-                .submitLabel(.done)
+                .submitLabel(.next)
+                .onSubmit { advance(to: next(after: slot, in: slots), slots: slots) }
+                .onReturn(in: $name) { advance(to: next(after: slot, in: slots), slots: slots) }
                 .focused($focus, equals: .name)
                 .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period class name")
+                .padding(.vertical, 6)
                 .frame(minHeight: 50)
             if !name.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { name = "" }
@@ -191,14 +198,26 @@ struct ClassesScene: View {
             .accessibilityAddTraits(isFree(slot) ? .isSelected : [])
             .allowsHitTesting(isReady)
             if !isFree(slot) {
-                TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white))
+                // A vertical field has no width of its own, so it takes that of its text.
+                Text(room.isEmpty ? "+ Room" : room)
                     .fontWeight(.medium)
-                    .foregroundStyle(.white)
-                    .tint(.white)
-                    .multilineTextAlignment(.center)
-                    .submitLabel(.done)
-                    .focused($focus, equals: .room)
-                    .fixedSize()
+                    .lineLimit(1)
+                    .hidden()
+                    .overlay {
+                        TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white), axis: .vertical)
+                            .fontWeight(.medium)
+                            .lineLimit(1)
+                            .foregroundStyle(.white)
+                            .tint(.white)
+                            .multilineTextAlignment(.center)
+                            .submitLabel(.next)
+                            .onSubmit { advance(to: next(after: slot, in: slots), slots: slots) }
+                            .onReturn(in: $room) { advance(to: next(after: slot, in: slots), slots: slots) }
+                            .focused($focus, equals: .room)
+                            .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
+                            // Room for the cursor.
+                            .padding(.horizontal, -12)
+                    }
                     .padding(.horizontal, 16)
                     .frame(minWidth: 88, minHeight: 44)
                     .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
@@ -209,7 +228,6 @@ struct ClassesScene: View {
                     }
                     .contentShape(.rect)
                     .onTapGesture { focus = .room }
-                    .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
             }
         }
         .font(.subheadline)
@@ -219,8 +237,11 @@ struct ClassesScene: View {
 
     // MARK: - Suggestions
 
-    /// Whether a name is being typed that hasn't been settled on.
-    private var isSearching: Bool { focus == .name && name.nilIfBlank != nil && name != settled }
+    /// Whether a name is being typed that hasn't been settled on. One that ends
+    /// in Return is on its way to being so.
+    private var isSearching: Bool {
+        focus == .name && name.nilIfBlank != nil && name != settled && !name.contains(where: \.isNewline)
+    }
 
     /// The school's courses that match, and what was typed as it is, since any
     /// name will do. Where there is no room for them all, the best stay.
@@ -338,11 +359,19 @@ struct ClassesScene: View {
         slots.first { $0.period > slot.period && !$0.isLit(in: model.config) }
     }
 
-    private func advance(to next: ClassSlot?) {
+    /// Whatever has been typed is the answer. The keyboard stays up for the next
+    /// name if it was up for this one.
+    private func advance(to next: ClassSlot?, slots: [ClassSlot]) {
         save()
         if let next {
-            flow.feel.tick()
+            if isSearching, let index = slots.firstIndex(where: { $0.period == period }) {
+                // Named and left at once, so its note is all there is time for.
+                flow.feel.arrive(note: index)
+            } else {
+                flow.feel.tick()
+            }
             show(next)
+            if focus != nil { focus = .name } else { isPeriodFocused = true }
         } else {
             flow.goOn()
         }
@@ -350,7 +379,6 @@ struct ClassesScene: View {
 
     private func show(_ slot: ClassSlot?) {
         guard let slot else { return }
-        focus = nil
         period = slot.period
         name = slot.name(in: model.config) ?? ""
         settled = name.nilIfBlank
@@ -371,7 +399,6 @@ struct ClassesScene: View {
 
     /// Makes the period free, or a class again when it already was.
     private func free(_ slot: ClassSlot, slots: [ClassSlot]) {
-        focus = nil
         guard !model.config.freePeriods.contains(slot.period) else {
             model.updateConfig { $0.freePeriods.remove(slot.period) }
             show(slot)

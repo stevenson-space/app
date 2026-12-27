@@ -89,7 +89,8 @@ and Explore.
 5. **Classes** — type a name and pick a match from Stevenson's own courses
    (`CourseCatalog` in ScheduleKit, which knows "apush" and "calc bc"), or keep
    what was typed. The light forms the class's emoji. Rooms are optional, and any
-   period can be free, skipped or gone back to.
+   period can be free, skipped or gone back to. **Next** on the keyboard goes on
+   to the next period and stays up.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they
