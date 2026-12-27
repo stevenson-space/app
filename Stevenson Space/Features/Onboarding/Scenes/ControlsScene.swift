@@ -68,10 +68,13 @@ struct ControlsScene: View {
                     show(option)
                 }
                 .arrives(after: 0.65)
-                OnboardingWords(headline: "One press,\nand it’s open.",
+                OnboardingWords(headline: headline,
                                 detail: screen == .actionButton
-                                    ? "If your iPhone has an Action button,\nit can open one of them."
+                                    ? "If your iPhone has one, it can open your\nstudent ID, schedule or lunch menu."
                                     : "Controls for your student ID,\nschedule and lunch menu.")
+                    // A new headline comes in letter by letter, as a scene’s first one does.
+                    .id(screen)
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
             }
         } actions: {
             Button("Continue") { flow.go(to: .siri) }
@@ -80,6 +83,14 @@ struct ControlsScene: View {
         }
         .onChange(of: place, initial: true) { flow.stage.move(to: place) }
         .task(id: screen) { await play() }
+    }
+
+    private var headline: String {
+        switch screen {
+        case .controlCenter: "Right in\nControl Center."
+        case .lockScreen: "Right on your\nLock Screen."
+        case .actionButton: "Use your\nAction button."
+        }
     }
 
     private var description: String {
