@@ -155,16 +155,24 @@ struct AlertsScene: View {
                 }
                 .frame(width: unit * 0.11, height: unit * 0.11)
             VStack(alignment: .leading, spacing: unit * 0.004) {
-                Text(alert.title)
-                    .font(.system(size: unit * 0.042, weight: .semibold))
-                    .lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: unit * 0.02) {
+                    Text(alert.title)
+                        .font(.system(size: unit * 0.042, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    // Where a real one says how long ago it came.
+                    Text("Preview")
+                        .font(.system(size: max(unit * 0.034, 11)))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .fixedSize()
+                }
                 Text(alert.body)
                     .font(.system(size: unit * 0.039))
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(2)
             }
             .minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .foregroundStyle(.white)
         .padding(unit * 0.034)
