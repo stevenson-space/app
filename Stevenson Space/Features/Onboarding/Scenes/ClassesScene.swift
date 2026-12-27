@@ -52,7 +52,7 @@ struct ClassesScene: View {
                             .allowsHitTesting(isReady)
                     }
                     if focus == nil {
-                        dots(slots, current: current)
+                        periods(slots, current: current)
                     }
                 }
                 .arrives(after: 0.35)
@@ -217,7 +217,7 @@ struct ClassesScene: View {
     // MARK: - The day so far
 
     /// Every period of the day, lit as it gets a name. Tapping one goes to it.
-    private func dots(_ slots: [ClassSlot], current: ClassSlot) -> some View {
+    private func periods(_ slots: [ClassSlot], current: ClassSlot) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(UserConfig.periodRange), id: \.self) { number in
                 if let slot = slots.first(where: { $0.period == number }) {
@@ -227,8 +227,8 @@ struct ClassesScene: View {
                         flow.feel.tick()
                         show(slot)
                     } label: {
-                        dot(isLit ? Color(red: 0.50, green: 0.86, blue: 0.80) : .white.opacity(0.28),
-                            isCurrent: slot.period == current.period)
+                        self.number(number, fill: isLit ? Color(red: 0.50, green: 0.86, blue: 0.80) : .white.opacity(0.13),
+                                    ink: isLit ? StevensonPalette.cardInk : .white, isCurrent: slot.period == current.period)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(PeriodID.ordinal(number)) period")
@@ -237,22 +237,28 @@ struct ClassesScene: View {
                 } else {
                     // Lunch, or a period a longer class beside it has taken up.
                     let isLunch = number == model.config.lunch?.basePeriod
-                    dot(isLunch ? Color(red: 0.94, green: 0.72, blue: 0.29) : .white.opacity(0.28), isCurrent: false)
+                    self.number(number, fill: .clear,
+                                ink: isLunch ? Color(red: 0.94, green: 0.72, blue: 0.29) : .white.opacity(0.5), isCurrent: false)
                         .accessibilityElement()
                         .accessibilityLabel("\(PeriodID.ordinal(number)) period" + (isLunch ? ", lunch" : ""))
                 }
             }
         }
-        .frame(maxWidth: 352)
-        .padding(.horizontal, 16)
+        // Eight of them share one row, whatever the text size.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityShowsLargeContentViewer()
+        .frame(maxWidth: 376)
+        .padding(.horizontal, 8)
     }
 
-    private func dot(_ color: Color, isCurrent: Bool) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: 10, height: 10)
+    private func number(_ number: Int, fill: Color, ink: Color, isCurrent: Bool) -> some View {
+        Text(String(number))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ink)
+            .frame(width: 32, height: 32)
+            .background(fill, in: .circle)
             .overlay {
-                Circle().stroke(.white, lineWidth: 1.5).padding(-4).opacity(isCurrent ? 1 : 0)
+                Circle().stroke(.white, lineWidth: 1.5).padding(-3).opacity(isCurrent ? 1 : 0)
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(.rect)
