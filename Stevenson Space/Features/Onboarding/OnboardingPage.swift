@@ -322,6 +322,8 @@ struct OnboardingPrimaryButtonStyle: ButtonStyle {
             .font(.headline)
             .foregroundStyle(isQuiet ? .white : StevensonPalette.cardInk)
             .multilineTextAlignment(.center)
+            // The largest text would otherwise cut its longer words short.
+            .minimumScaleFactor(0.6)
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 54)
@@ -339,6 +341,7 @@ struct OnboardingQuietButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.medium))
             .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.6)
             .foregroundStyle(.white.opacity(configuration.isPressed ? 0.5 : 0.85))
             .padding(.horizontal, 12)
             .frame(minWidth: 44, minHeight: 44)

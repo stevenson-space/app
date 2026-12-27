@@ -72,7 +72,7 @@ struct EverywhereScene: View {
                         .accessibilityHidden(true)
                 }
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.65)
             }
             .foregroundStyle(.white)
             .frame(width: unit * 0.40, height: unit * 0.35)
