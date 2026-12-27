@@ -28,16 +28,21 @@ struct AlertsScene: View {
                 }
                 .position(metrics.point(0, 0.155))
                 .accessibilityHidden(true)
-            if let sample = SampleClass(in: model) {
-                banner(sample.alert, unit: metrics.unit)
-                    .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
-                    .offset(y: hasAlert || reduceMotion ? 0 : -metrics.unit * 0.12)
-                    .opacity(hasAlert ? 1 : 0)
-                    .position(metrics.point(0, -0.23))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Example alert")
-                    .accessibilityValue("\(sample.alert.title). \(sample.alert.body)")
+            ZStack {
+                if let example {
+                    banner(example, unit: metrics.unit)
+                        .id(example)
+                        .transition(.opacity)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Example notification")
+                        .accessibilityValue("\(example.title). \(example.body)")
+                }
             }
+            .animation(.easeInOut(duration: 0.3), value: example)
+            .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
+            .offset(y: hasAlert || reduceMotion ? 0 : -metrics.unit * 0.12)
+            .opacity(hasAlert ? 1 : 0)
+            .position(metrics.point(0, -0.23))
         } words: {
             VStack(spacing: 18) {
                 OnboardingWords(headline: "Notifications\nbefore the bell.",
@@ -177,6 +182,18 @@ struct AlertsScene: View {
     }
 
     // MARK: - The alert
+
+    /// One the choices below would send, worded by the real planner: the end of
+    /// a class, or a change of schedule if that is all there is to hear about.
+    private var example: PlannedNotification? {
+        if model.notificationAuthDenied || isOn(\.blockEndEnabled, beforeBell) {
+            return SampleClass(in: model)?.alert
+        }
+        guard isOn(\.dayBeforeEnabled, nightBefore) else { return nil }
+        return NotificationPlanner.plan(days: [model.notificationPreviewDay(running: .lateArrival)],
+                                        prefs: NotificationPrefs(dayBeforeEnabled: true, dayBeforeTime: model.prefs.dayBeforeTime),
+                                        now: .distantPast, timeFormat: model.config.timeFormat).first
+    }
 
     private func banner(_ alert: PlannedNotification, unit: CGFloat) -> some View {
         HStack(spacing: unit * 0.03) {

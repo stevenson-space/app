@@ -96,8 +96,9 @@ and Explore.
    turns to show its side, where they take turns on the Action button.
 8. **Siri** — a voice of light goes round five App Shortcut phrases with the app's
    own answers. Asked for the student ID, it becomes the barcode.
-9. **Alerts** — a bell swings and rings as an alert drops in, and the choice to
-   turn alerts on. Tap the bell to ring it again.
+9. **Notifications** — a bell swings and rings as one drops in, over a choice of
+   two kinds, each with the time it comes at. The example is one the choice would
+   send. Tap the bell to ring it again.
 10. **The grid** — those four at once, a tile each. A tile goes back to its scene.
 
 Scenes 6 to 10 use `SampleClass`: the student's first named class, or 2nd period
