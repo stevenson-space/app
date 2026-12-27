@@ -10,11 +10,12 @@ struct AlertsScene: View {
 
     @State private var beforeBell = true
     @State private var nightBefore = true
+    /// Whether some were on already when the scene came up. The choices then
+    /// show the settings as they are, and change them at once.
+    @State private var alertsWereOn = false
     @State private var isAsking = false
     @State private var hasAlert = false
     @State private var rungAt = Date.distantPast
-
-    private var alertsAreOn: Bool { model.prefs.blockEndEnabled || model.prefs.dayBeforeEnabled }
 
     var body: some View {
         OnboardingPage(height: 0.86) { metrics in
@@ -41,14 +42,14 @@ struct AlertsScene: View {
             VStack(spacing: 18) {
                 OnboardingWords(headline: "Notifications\nbefore the bell.",
                                 detail: "Get a reminder before class ends or when tomorrow’s schedule is different.")
-                if !alertsAreOn, !model.notificationAuthDenied {
+                if !model.notificationAuthDenied {
                     alertChoices
                         .arrives(after: 0.85)
                 }
             }
         } actions: {
             Group {
-                if alertsAreOn || model.notificationAuthDenied {
+                if alertsWereOn || model.notificationAuthDenied {
                     Button("Continue", action: goOn)
                         .buttonStyle(OnboardingPrimaryButtonStyle())
                     if model.notificationAuthDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
@@ -67,6 +68,7 @@ struct AlertsScene: View {
             }
             .arrives(after: 0.5)
         }
+        .onAppear { alertsWereOn = model.prefs.blockEndEnabled || model.prefs.dayBeforeEnabled }
         .task { await model.refreshNotificationAuthorization() }
         .task {
             try? await Task.sleep(for: .seconds(1.25))
@@ -89,40 +91,74 @@ struct AlertsScene: View {
 
     // MARK: - Turning them on
 
+    /// What there is to be reminded of, each with when it comes: at the times
+    /// the student has set, if they have been here before.
     private var alertChoices: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { alertButtons }
-            VStack(spacing: 8) { alertButtons }
+        VStack(spacing: 6) {
+            alertButton("Class ending", timing: bellTiming, feature: \.blockEndEnabled, choice: $beforeBell)
+            alertButton("Schedule changes", timing: "\(nightTime) the night before", feature: \.dayBeforeEnabled, choice: $nightBefore)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 24)
     }
 
-    @ViewBuilder private var alertButtons: some View {
-        alertButton("Before each bell", isOn: $beforeBell)
-        alertButton("Before special days", isOn: $nightBefore)
+    private var bellTiming: String {
+        switch model.prefs.blockEndLeadMinutes {
+        case 0: "At the bell"
+        case 1: "1 minute before the bell"
+        case let minutes: "\(minutes) minutes before the bell"
+        }
+    }
+
+    private var nightTime: String {
+        // On the hour, as it is said: 8 PM.
+        model.today.date(at: model.prefs.dayBeforeTime)
+            .map { TimeDisplay.time($0, model.config.timeFormat).replacing(":00 ", with: " ") } ?? ""
+    }
+
+    /// Whether a kind of notification is picked, or already on.
+    private func isOn(_ feature: WritableKeyPath<NotificationPrefs, Bool>, _ choice: Bool) -> Bool {
+        alertsWereOn ? model.prefs[keyPath: feature] : choice
     }
 
     /// Dark whether it is on or off, so that only the button below is filled.
-    private func alertButton(_ title: String, isOn: Binding<Bool>) -> some View {
-        Button {
-            isOn.wrappedValue.toggle()
+    private func alertButton(_ title: String, timing: String, feature: WritableKeyPath<NotificationPrefs, Bool>,
+                             choice: Binding<Bool>) -> some View {
+        let isOn = isOn(feature, choice.wrappedValue)
+        return Button {
+            if alertsWereOn {
+                model.setNotificationFeatureEnabled(feature, !isOn)
+            } else {
+                choice.wrappedValue.toggle()
+            }
             flow.feel.tick()
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn.wrappedValue ? Color(red: 1, green: 0.80, blue: 0.45) : .white.opacity(0.6))
+            HStack(spacing: 8) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn ? Color(red: 1, green: 0.80, blue: 0.45) : .white.opacity(0.6))
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
-                Text(title)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text(title).fontWeight(.semibold)
+                        Spacer(minLength: 0)
+                        Text(timing).foregroundStyle(.white.opacity(0.75))
+                    }
+                    .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).fontWeight(.semibold)
+                        Text(timing).foregroundStyle(.white.opacity(0.75))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .font(.footnote.weight(.semibold))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 13)
+            .font(.footnote)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(OnboardingChoiceStyle())
-        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func turnOnAlerts() {
