@@ -73,7 +73,8 @@ student's own, and four show where those classes turn up outside the app, before
 all four gather into a grid. The app works with no setup at all (the bell tables
 are bundled), so every answer only personalizes, and **Skip** opens the app from
 the first frame on. It ends on Home, or on the ID tab if the student asked to
-add theirs.
+add theirs. The bar at the top shows those as three stages: Discover, Personalize
+and Explore.
 
 1. **The countdown** — the present moment during school, or a moment of the
    next school day when school is out.

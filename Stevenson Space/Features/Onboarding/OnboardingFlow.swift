@@ -10,6 +10,19 @@ enum OnboardingScene: Int, CaseIterable {
     var previous: Self? { Self(rawValue: rawValue - 1) }
 }
 
+/// What a run of scenes is for, which is how onboarding shows how far along it is.
+enum OnboardingStage: String, CaseIterable {
+    case discover = "Discover", personalize = "Personalize", explore = "Explore"
+
+    var scenes: [OnboardingScene] {
+        switch self {
+        case .discover: [.ring, .day, .studentID]
+        case .personalize: [.lunch, .classes]
+        case .explore: [.widgets, .controls, .siri, .alerts, .everywhere]
+        }
+    }
+}
+
 /// Where the student is in onboarding, and the light and feel every scene shares.
 @Observable
 final class OnboardingFlow {

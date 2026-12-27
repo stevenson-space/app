@@ -160,21 +160,29 @@ struct OnboardingView: View {
 private struct OnboardingTopBar: View {
     @Environment(OnboardingFlow.self) private var flow
 
+    private static let stageWidth: CGFloat = 32
+
     let leave: () -> Void
 
     var body: some View {
         ZStack {
-            HStack(spacing: 4) {
-                ForEach(OnboardingScene.allCases, id: \.self) { scene in
+            HStack(spacing: 5) {
+                ForEach(OnboardingStage.allCases, id: \.self) { stage in
+                    let seen = stage.scenes.filter { $0.rawValue <= flow.scene.rawValue }.count
                     Capsule()
-                        .fill(.white.opacity(scene.rawValue <= flow.scene.rawValue ? 0.9 : 0.25))
-                        .frame(width: scene == flow.scene ? 16 : 5, height: 4)
+                        .fill(.white.opacity(0.25))
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(.white.opacity(0.9))
+                                .frame(width: Self.stageWidth * CGFloat(seen) / CGFloat(stage.scenes.count))
+                        }
+                        .frame(width: Self.stageWidth, height: 4)
                 }
             }
             .animation(.smooth(duration: 0.4), value: flow.scene)
             .opacity(flow.isOpen ? 1 : 0)
             .accessibilityElement()
-            .accessibilityLabel("Step \(flow.scene.rawValue + 1) of \(OnboardingScene.allCases.count)")
+            .accessibilityLabel(progress)
 
             HStack {
                 if let previous = flow.scene.previous {
@@ -197,5 +205,14 @@ private struct OnboardingTopBar: View {
             .padding(.horizontal, 8)
         }
         .frame(minHeight: 44)
+    }
+
+    private var progress: String {
+        for stage in OnboardingStage.allCases {
+            if let index = stage.scenes.firstIndex(of: flow.scene) {
+                return "\(stage.rawValue), step \(index + 1) of \(stage.scenes.count)"
+            }
+        }
+        return ""
     }
 }
