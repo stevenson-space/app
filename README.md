@@ -99,7 +99,8 @@ and Explore.
 9. **Notifications** — a bell swings and rings as one drops in, over a choice of
    two kinds, each with the time it comes at. The example is one the choice would
    send. Tap the bell to ring it again.
-10. **The grid** — those four at once, a tile each. A tile goes back to its scene.
+10. **The grid** — those four at once, a tile each. A tile shows its scene again,
+   which then leads back to the grid.
 
 Scenes 6 to 10 use `SampleClass`: the student's first named class, or 2nd period
 if they named none, a few minutes before its bell.

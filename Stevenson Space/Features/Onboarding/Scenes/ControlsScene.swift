@@ -77,7 +77,7 @@ struct ControlsScene: View {
                     .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15))))
             }
         } actions: {
-            Button("Continue") { flow.go(to: .siri) }
+            Button("Continue") { flow.goOn() }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }

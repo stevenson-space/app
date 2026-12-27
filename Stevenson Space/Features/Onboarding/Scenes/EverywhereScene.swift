@@ -2,7 +2,7 @@ import ScheduleKit
 import SwiftUI
 
 /// The last four scenes at once, each in a tile of its own light, before the
-/// last bell. A tile goes back to its scene.
+/// last bell. A tile shows its scene again, which then leads back here.
 struct EverywhereScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
@@ -57,7 +57,7 @@ struct EverywhereScene: View {
 
     private func tile(_ scene: OnboardingScene, isFilled: Bool, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
-        return Button { flow.go(to: scene) } label: {
+        return Button { flow.replay(scene) } label: {
             VStack(spacing: unit * 0.022) {
                 picture(of: scene, unit: unit)
                     .frame(height: unit * 0.17)

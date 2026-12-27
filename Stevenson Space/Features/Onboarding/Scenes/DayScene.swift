@@ -72,7 +72,7 @@ struct DayScene: View {
                                 detail: "Late arrival, assemblies, days off.")
             }
         } actions: {
-            Button("Continue") { flow.go(to: .studentID) }
+            Button("Continue") { flow.goOn() }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }

@@ -35,6 +35,9 @@ final class OnboardingFlow {
     var opensStudentID = false
     /// How far a finger has dragged toward a neighbouring scene, -1 to 1.
     private(set) var drag = 0.0
+    /// Whether the scene was opened from the grid at the end, which is then where
+    /// it leads back to, either way.
+    private(set) var isReplay = false
     /// Whether the last scene was dragged away, so it has already faded out.
     private(set) var wasDragged = false
     /// What the light forms for the class being named.
@@ -50,12 +53,27 @@ final class OnboardingFlow {
         isOpen = true
     }
 
+    var next: OnboardingScene? { isReplay ? .everywhere : scene.next }
+    var previous: OnboardingScene? { isReplay ? .everywhere : scene.previous }
+
+    /// On to the next scene.
+    func goOn() {
+        if let next { go(to: next) }
+    }
+
+    /// Shows one of the grid's scenes again.
+    func replay(_ scene: OnboardingScene) {
+        go(to: scene)
+        isReplay = true
+    }
+
     func go(to scene: OnboardingScene) {
         guard !isLeaving else { return }
         isOpen = true
         stage.show(form(of: scene))
         if self.scene != scene { feel.turn() }
         self.scene = scene
+        isReplay = false
         wasDragged = drag != 0
         drag = 0
     }
@@ -106,6 +124,6 @@ final class OnboardingFlow {
     }
 
     private func neighbor(toward fraction: Double) -> OnboardingScene? {
-        fraction < 0 ? scene.next : scene.previous
+        fraction < 0 ? next : previous
     }
 }

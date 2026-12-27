@@ -55,7 +55,7 @@ struct AlertsScene: View {
         } actions: {
             Group {
                 if alertsWereOn || model.notificationAuthDenied {
-                    Button("Continue", action: goOn)
+                    Button("Continue") { flow.goOn() }
                         .buttonStyle(OnboardingPrimaryButtonStyle())
                     if model.notificationAuthDenied, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         Link("Allow notifications in Settings", destination: url)
@@ -66,7 +66,7 @@ struct AlertsScene: View {
                         .buttonStyle(OnboardingPrimaryButtonStyle())
                         .disabled(isAsking || !(beforeBell || nightBefore))
                         .opacity(beforeBell || nightBefore ? 1 : 0.4)
-                    Button("Not now", action: goOn)
+                    Button("Not now") { flow.goOn() }
                         .buttonStyle(OnboardingQuietButtonStyle())
                         .disabled(isAsking)
                 }
@@ -82,8 +82,6 @@ struct AlertsScene: View {
         }
         .onDisappear { flow.feel.hushBell() }
     }
-
-    private func goOn() { flow.go(to: .everywhere) }
 
     private func ring() {
         rungAt = .now
@@ -176,7 +174,7 @@ struct AlertsScene: View {
             // last one here.
             _ = await model.enableNotificationFeatures(features)
             // The student may have gone back, or left, while it was up.
-            if flow.scene == .alerts { goOn() }
+            if flow.scene == .alerts { flow.goOn() }
             isAsking = false
         }
     }

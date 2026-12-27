@@ -168,7 +168,7 @@ private struct OnboardingTopBar: View {
         ZStack {
             HStack(spacing: 5) {
                 ForEach(OnboardingStage.allCases, id: \.self) { stage in
-                    let seen = stage.scenes.filter { $0.rawValue <= flow.scene.rawValue }.count
+                    let seen = stage.scenes.filter { flow.isReplay || $0.rawValue <= flow.scene.rawValue }.count
                     Capsule()
                         .fill(.white.opacity(0.25))
                         .overlay(alignment: .leading) {
@@ -185,7 +185,7 @@ private struct OnboardingTopBar: View {
             .accessibilityLabel(progress)
 
             HStack {
-                if let previous = flow.scene.previous {
+                if let previous = flow.previous {
                     Button("Back", systemImage: "chevron.left") { flow.go(to: previous) }
                         .labelStyle(.iconOnly)
                         .fontWeight(.semibold)

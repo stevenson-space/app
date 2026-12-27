@@ -26,7 +26,7 @@ struct StudentIDScene: View {
                             detail: "It’s one tap away\non your Lock Screen.")
         } actions: {
             Group {
-                Button("Personalize my schedule") { flow.go(to: .lunch) }
+                Button("Personalize my schedule") { flow.goOn() }
                     .buttonStyle(OnboardingPrimaryButtonStyle())
                 // Adding it takes a screenshot from another app, so it waits
                 // until the end rather than breaking off here.

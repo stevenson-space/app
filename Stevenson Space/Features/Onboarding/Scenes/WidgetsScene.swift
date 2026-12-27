@@ -46,7 +46,7 @@ struct WidgetsScene: View {
                                 detail: "Widgets for your Home and Lock Screens.\nNo need to open the app.")
             }
         } actions: {
-            Button("Continue") { flow.go(to: .controls) }
+            Button("Continue") { flow.goOn() }
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }
