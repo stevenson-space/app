@@ -22,14 +22,20 @@ struct EverywhereScene: View {
                     .position(center(of: index, metrics: metrics))
             }
         } words: {
-            OnboardingWords(headline: "Your school day,\neverywhere.",
-                            detail: "Watch this again any time from Settings.")
+            OnboardingWords(headline: "You’re all set.",
+                            detail: hasSchedule ? "Tap a feature to see it again."
+                                : "Add your classes anytime in\nSettings → My Schedule.")
         } actions: {
             Button(flow.opensStudentID ? "Set up my ID" : "Get started", action: finish)
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }
         .task { await fill() }
+    }
+
+    /// Whether the student said anything about their classes on the way here.
+    private var hasSchedule: Bool {
+        !model.config.freePeriods.isEmpty || model.config.customizations.values.contains { $0.name?.nilIfBlank != nil }
     }
 
     /// Matches `tiles` in OnboardingLight.metal.
@@ -56,8 +62,17 @@ struct EverywhereScene: View {
                 picture(of: scene, unit: unit)
                     .frame(height: unit * 0.17)
                     .accessibilityHidden(true)
-                Text(name(of: scene))
-                    .font(.system(size: max(unit * 0.040, 11), weight: .semibold))
+                // As in a list, the arrow says that it goes somewhere.
+                HStack(spacing: unit * 0.012) {
+                    Text(name(of: scene))
+                        .font(.system(size: max(unit * 0.040, 11), weight: .semibold))
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: max(unit * 0.028, 8), weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .accessibilityHidden(true)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
             .foregroundStyle(.white)
             .frame(width: unit * 0.40, height: unit * 0.35)
@@ -75,8 +90,8 @@ struct EverywhereScene: View {
         switch scene {
         case .widgets: "Widgets"
         case .controls: "Controls"
-        case .siri: "Siri"
-        default: "Alerts"
+        case .siri: "Siri & Shortcuts"
+        default: "Notifications"
         }
     }
 
