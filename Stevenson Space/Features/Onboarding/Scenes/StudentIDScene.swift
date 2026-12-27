@@ -14,7 +14,7 @@ struct StudentIDScene: View {
     var body: some View {
         OnboardingPage(height: 0.72, stageTouch: { point, _ in if point != nil { isTouched = true } }) { metrics in
             // So the tick isn't taken for an ID already added.
-            Text("Scanned")
+            Text("Example scan")
                 .font(.title3.weight(.medium))
                 .foregroundStyle(.white)
                 .opacity(isScanned ? 1 : 0)
