@@ -11,6 +11,7 @@ struct ClassesScene: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Field { case name, room }
 
@@ -86,8 +87,8 @@ struct ClassesScene: View {
                 .arrives(after: 0.5)
             }
         }
-        .animation(.smooth(duration: 0.35), value: focus == nil)
-        .animation(.easeOut(duration: 0.25), value: isLit)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus == nil)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isLit)
         .onAppear {
             guard period == nil else { return }
             // Pick up at the first class without a name.
