@@ -36,7 +36,7 @@ struct ClassesScene: View {
 
         // The keyboard and the matches leave little room, so the light gives way.
         OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, turnsPages: false, holdsActions: focus == nil,
-                       stageTouch: { point, _ in if point != nil { focus = nil } }) { metrics in
+                       hasActions: !isSearching, stageTouch: { point, _ in if point != nil { focus = nil } }) { metrics in
             OnTheLight {
                 if let current, !isLit {
                     Text(String(current.period))
@@ -53,7 +53,7 @@ struct ClassesScene: View {
             .arrives(after: 0.4)
         } words: {
             if let current {
-                VStack(spacing: 14) {
+                VStack(spacing: isSearching ? 10 : 14) {
                     question(current)
                     nameField(current, slots: slots)
                     if isSearching {
@@ -69,7 +69,7 @@ struct ClassesScene: View {
                 .arrives(after: 0.35)
             }
         } actions: {
-            if let current, !isSearching {
+            if let current {
                 let next = next(after: current, in: slots)
                 Group {
                     Button(isLit ? (next == nil ? "Continue" : "Next period") : "Skip this period") {
@@ -257,16 +257,20 @@ struct ClassesScene: View {
     }
 
     private func matchList(_ courses: [String], slots: [ClassSlot]) -> some View {
-        VStack(spacing: 0) {
+        // Nothing to add when it is a course already, however it is typed.
+        let typed = CourseCatalog.course(named: name) == nil ? name.nilIfBlank : nil
+        return VStack(spacing: 0) {
             ForEach(courses, id: \.self) { course in
                 match(course, slots: slots) {
                     Text(ScheduleStyle.subjectEmoji(course)).accessibilityHidden(true)
                 } title: {
                     Text(course)
                 }
+                if typed != nil || course != courses.last {
+                    Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 52)
+                }
             }
-            // Nothing to add when it is a course already, however it is typed.
-            if let typed = name.nilIfBlank, CourseCatalog.course(named: typed) == nil {
+            if let typed {
                 match(typed, slots: slots) {
                     Image(systemName: "plus").accessibilityHidden(true)
                 } title: {
@@ -297,9 +301,6 @@ struct ClassesScene: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 52)
-        }
     }
 
     // MARK: - The day so far

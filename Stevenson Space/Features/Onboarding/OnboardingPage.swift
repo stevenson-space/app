@@ -46,6 +46,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     /// Whether to keep the main button at one height, with room under it for a
     /// second one, so that it never moves from scene to scene.
     var holdsActions = true
+    /// Whether there is anything to do next. Without it, the words get its room.
+    var hasActions = true
     var stageTouch: ((CGPoint?, StageMetrics) -> Void)?
     @ViewBuilder let overlay: (StageMetrics) -> Overlay
     @ViewBuilder let words: Words
@@ -124,11 +126,13 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
             } else {
                 words
             }
-            VStack(spacing: 2) { actions }
-                .frame(minHeight: scrolls || !holdsActions ? nil : 100, alignment: .top)
-                .allowsHitTesting(isReady)
-                .padding(.horizontal, 24)
-                .padding(.top, scrolls ? 8 : 22)
+            if hasActions {
+                VStack(spacing: 2) { actions }
+                    .frame(minHeight: scrolls || !holdsActions ? nil : 100, alignment: .top)
+                    .allowsHitTesting(isReady)
+                    .padding(.horizontal, 24)
+                    .padding(.top, scrolls ? 8 : 22)
+            }
         }
         .frame(maxWidth: 520)
     }
