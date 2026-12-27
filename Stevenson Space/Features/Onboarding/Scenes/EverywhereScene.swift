@@ -25,7 +25,7 @@ struct EverywhereScene: View {
             OnboardingWords(headline: "Your school day,\neverywhere.",
                             detail: "Watch this again any time from Settings.")
         } actions: {
-            Button("Finish", action: finish)
+            Button(flow.opensStudentID ? "Set up my ID" : "Get started", action: finish)
                 .buttonStyle(OnboardingPrimaryButtonStyle())
                 .arrives(after: 0.5)
         }

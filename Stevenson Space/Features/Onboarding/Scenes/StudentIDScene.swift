@@ -35,7 +35,7 @@ struct StudentIDScene: View {
                         flow.opensStudentID.toggle()
                         flow.feel.tick()
                     } label: {
-                        Label(flow.opensStudentID ? "We’ll open it at the end" : "Add mine at the end",
+                        Label(flow.opensStudentID ? "ID setup selected" : "Set up my ID after onboarding",
                               systemImage: flow.opensStudentID ? "checkmark.circle.fill" : "plus.circle")
                             .contentTransition(.symbolEffect(.replace))
                     }
