@@ -2,12 +2,14 @@ import ScheduleKit
 import SwiftUI
 
 /// The student's classes, one at a time. Each starts as a blank world with its
-/// period's number; naming it collapses the world and forms it again as the
-/// class's emoji, on the next note up.
+/// period's number. Its name is typed, with the school's own courses offered to
+/// match, and then the world collapses and forms again as the class's emoji, on
+/// the next note up.
 struct ClassesScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
 
     private enum Field { case name, room }
@@ -17,6 +19,8 @@ struct ClassesScene: View {
     // keystroke: each save reloads the widgets.
     @State private var name = ""
     @State private var room = ""
+    /// The name the student has settled on, by choosing it or by finishing typing.
+    @State private var settled: String?
     /// Whether the class on show has caught light.
     @State private var isLit = false
     /// Whether the class has been up long enough for a tap to be meant for it.
@@ -28,7 +32,11 @@ struct ClassesScene: View {
         let slots = ClassSlot.all(in: model.config, catalog: model.catalog)
         let current = slots.first { $0.period == period } ?? slots.first
 
-        OnboardingPage(height: 0.56, turnsPages: false, holdsActions: focus == nil) { metrics in
+        let isSearching = isSearching
+
+        // The keyboard and the matches leave little room, so the light gives way.
+        OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, turnsPages: false, holdsActions: focus == nil,
+                       stageTouch: { point, _ in if point != nil { focus = nil } }) { metrics in
             ZStack {
                 if let current, !isLit {
                     Text(String(current.period))
@@ -46,10 +54,13 @@ struct ClassesScene: View {
         } words: {
             if let current {
                 VStack(spacing: 14) {
-                    editor(current)
-                    if focus != .room {
-                        suggestions(current, slots: slots)
+                    question(current)
+                    nameField(current, slots: slots)
+                    if isSearching {
+                        matches(slots)
                             .allowsHitTesting(isReady)
+                    } else {
+                        options(current, slots: slots)
                     }
                     if focus == nil {
                         periods(slots, current: current)
@@ -58,17 +69,17 @@ struct ClassesScene: View {
                 .arrives(after: 0.35)
             }
         } actions: {
-            if let current, focus == nil {
+            if let current, !isSearching {
                 let next = next(after: current, in: slots)
                 Group {
-                    Button(isLit ? (next == nil ? "Continue" : "Next class") : "I’m not sure yet") {
+                    Button(isLit ? (next == nil ? "Continue" : "Next period") : "Skip this period") {
                         advance(to: next)
                     }
                     .buttonStyle(OnboardingPrimaryButtonStyle(isQuiet: !isLit))
                     .contentTransition(.opacity)
                     .allowsHitTesting(isReady)
-                    if next != nil {
-                        Button("Do the rest later") { advance(to: nil) }
+                    if next != nil, focus == nil {
+                        Button("Finish later") { advance(to: nil) }
                             .buttonStyle(OnboardingQuietButtonStyle())
                     }
                 }
@@ -88,6 +99,14 @@ struct ClassesScene: View {
         .onChange(of: focus) { old, new in
             if new == nil, old != nil { finishTyping(slots) }
         }
+        .onChange(of: name) {
+            // Cleared, so there is a class to name again.
+            guard name.nilIfBlank == nil, isLit, let current, !isFree(current) else { return }
+            settled = nil
+            isLit = false
+            form(.world)
+            save()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { save() }
         }
@@ -98,120 +117,168 @@ struct ClassesScene: View {
             try? await Task.sleep(for: .seconds(0.45))
             if !Task.isCancelled { isReady = true }
         }
-        .task(id: name) {
-            // Light up as soon as what is being typed names a subject.
-            guard focus == .name, !name.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(0.45))
-            guard !Task.isCancelled, !flow.isLeaving, flow.scene == .classes,
-                  ScheduleStyle.subjectEmoji(name) != ScheduleStyle.subjectEmoji(nil) else { return }
-            light(slots)
-        }
     }
 
     // MARK: - The class on show
 
-    private func editor(_ slot: ClassSlot) -> some View {
-        let isFree = model.config.freePeriods.contains(slot.period)
-        return VStack(spacing: 4) {
-            TextField("", text: $name, prompt: Text(isFree ? "Free period" : "What’s \(PeriodID.ordinal(slot.period)) period?").foregroundStyle(.white.opacity(0.68)))
-                .font(.title.weight(.light))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .textInputAutocapitalization(.words)
-                .submitLabel(.done)
-                .focused($focus, equals: .name)
-                .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period class name")
-                .frame(minHeight: 44)
-
-            let details = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
-            details {
-                Text("\(PeriodID.ordinal(slot.period)) period · \(TimeDisplay.range(slot.start, slot.end, model.config.timeFormat))")
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.68))
+    private func question(_ slot: ClassSlot) -> some View {
+        VStack(spacing: 4) {
+            if focus == nil {
+                Text("What’s \(PeriodID.ordinal(slot.period)) period?")
+                    .font(.title.weight(.light))
+                    .foregroundStyle(.white)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($isPeriodFocused)
-                if !isFree {
-                    TextField("", text: $room, prompt: Text("Add room").foregroundStyle(.white.opacity(0.68)))
-                        .multilineTextAlignment(.center)
-                        .submitLabel(.done)
-                        .focused($focus, equals: .room)
-                        .fixedSize()
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 72, minHeight: 30)
-                        .background(.white.opacity(0.13), in: .capsule)
-                        .padding(.vertical, 7)
-                        .contentShape(.rect)
-                        .onTapGesture { focus = .room }
-                        .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
-                }
             }
-            .font(.subheadline)
+            Text("\(PeriodID.ordinal(slot.period)) period · \(TimeDisplay.range(slot.start, slot.end, model.config.timeFormat))")
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.68))
         }
-        .tint(.white)
+        .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
     }
 
-    // MARK: - Suggestions
-
-    /// Subjects to tap: the common ones, or the ones that match as the student
-    /// types. Two rows that scroll together, or one over the keyboard.
-    private func suggestions(_ slot: ClassSlot, slots: [ClassSlot]) -> some View {
-        let taken = Set(slots.filter { $0.period != slot.period }.compactMap { $0.name(in: model.config) })
-        let matches = Subject.matching(focus == .name ? name : "")
-        let rows = focus == nil && !dynamicTypeSize.isAccessibilitySize ? 2 : 1
-
-        return ScrollView(.horizontal) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(0..<rows, id: \.self) { row in
-                    // Lazy, because drawing every emoji at once holds up the scene.
-                    LazyHStack(spacing: 8) {
-                        if row == 0, focus != .name || name.isEmpty {
-                            chip("Free", emoji: ScheduleStyle.emoji(for: .free, name: nil),
-                                 isSelected: model.config.freePeriods.contains(slot.period)) {
-                                free(slot, slots: slots)
-                            }
-                        }
-                        if row == rows - 1, focus == nil {
-                            chip("Type it", emoji: "✏️", isSelected: false) { focus = .name }
-                        }
-                        // The ones already used go, and the rest stay in their row.
-                        let subjects = stride(from: row, to: matches.count, by: rows).map { matches[$0] }
-                        ForEach(subjects.filter { !taken.contains($0) }, id: \.self) { subject in
-                            chip(subject, emoji: ScheduleStyle.subjectEmoji(subject), isSelected: subject == name) {
-                                name = subject
-                                focus = nil
-                                light(slots)
-                                save()
-                            }
-                        }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
+    private func nameField(_ slot: ClassSlot, slots: [ClassSlot]) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.white.opacity(0.68))
+                .accessibilityHidden(true)
+            TextField("", text: $name, prompt: Text(isFree(slot) ? "Free period" : "Enter a class name").foregroundStyle(.white.opacity(0.68)))
+                .foregroundStyle(.white)
+                .textInputAutocapitalization(.words)
+                // It would turn "apush" into something else.
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($focus, equals: .name)
+                .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period class name")
+                .frame(minHeight: 50)
+            if !name.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") { name = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.white.opacity(0.68))
+                    .frame(minWidth: 44, minHeight: 50)
+                    .contentShape(.rect)
+                    .padding(.trailing, -14)
             }
-            .padding(.horizontal, 20)
         }
-        .scrollIndicators(.hidden)
-        .frame(minHeight: rows == 2 ? 96 : 44)
-        // Each class starts again from the first subject, and each search from
-        // its best match.
-        .id("\(slot.period)" + (focus == .name ? " " + name : ""))
+        .font(.body)
+        .tint(.white)
+        .padding(.horizontal, 16)
+        .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(.white.opacity(focus == .name || contrast == .increased ? 0.7 : 0.25))
+        }
+        .contentShape(.rect)
+        .onTapGesture { focus = .name }
+        .padding(.horizontal, 24)
     }
 
-    private func chip(_ title: String, emoji: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(emoji).accessibilityHidden(true)
-                Text(title)
+    /// What else there is to say about the period: that it is free, or the room.
+    private func options(_ slot: ClassSlot, slots: [ClassSlot]) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button { free(slot, slots: slots) } label: {
+                Text("Free period")
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
             }
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
-            .fixedSize()
+            .buttonStyle(OnboardingChoiceStyle(isSelected: isFree(slot)))
+            .accessibilityAddTraits(isFree(slot) ? .isSelected : [])
+            .allowsHitTesting(isReady)
+            if !isFree(slot) {
+                TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white))
+                    .fontWeight(.medium)
+                    .foregroundStyle(.white)
+                    .tint(.white)
+                    .multilineTextAlignment(.center)
+                    .submitLabel(.done)
+                    .focused($focus, equals: .room)
+                    .fixedSize()
+                    .padding(.horizontal, 16)
+                    .frame(minWidth: 88, minHeight: 44)
+                    .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
+                    .overlay {
+                        if contrast == .increased {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.7))
+                        }
+                    }
+                    .contentShape(.rect)
+                    .onTapGesture { focus = .room }
+                    .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private func isFree(_ slot: ClassSlot) -> Bool { model.config.freePeriods.contains(slot.period) }
+
+    // MARK: - Suggestions
+
+    /// Whether a name is being typed that hasn't been settled on.
+    private var isSearching: Bool { focus == .name && name.nilIfBlank != nil && name != settled }
+
+    /// The school's courses that match, and what was typed as it is, since any
+    /// name will do. Where there is no room for them all, the best stay.
+    private func matches(_ slots: [ClassSlot]) -> some View {
+        let courses = CourseCatalog.suggestions(for: name)
+        return ViewThatFits(in: .vertical) {
+            ForEach((0...courses.count).reversed(), id: \.self) { count in
+                matchList(Array(courses.prefix(count)), slots: slots)
+            }
+        }
+        .background(.white.opacity(0.07), in: .rect(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 24)
+    }
+
+    private func matchList(_ courses: [String], slots: [ClassSlot]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(courses, id: \.self) { course in
+                match(course, slots: slots) {
+                    Text(ScheduleStyle.subjectEmoji(course)).accessibilityHidden(true)
+                } title: {
+                    Text(course)
+                }
+            }
+            // Nothing to add when it is a course already, however it is typed.
+            if let typed = name.nilIfBlank, CourseCatalog.course(named: typed) == nil {
+                match(typed, slots: slots) {
+                    Image(systemName: "plus").accessibilityHidden(true)
+                } title: {
+                    Text("Use “\(typed)”")
+                }
+            }
+        }
+    }
+
+    private func match(_ answer: String, slots: [ClassSlot], @ViewBuilder icon: () -> some View,
+                       @ViewBuilder title: () -> some View) -> some View {
+        Button {
+            name = answer
+            settle(slots)
+            save()
+        } label: {
+            HStack(spacing: 12) {
+                icon().frame(minWidth: 26)
+                title()
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+            }
+            .font(.body)
+            .foregroundStyle(.white)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
+            .contentShape(.rect)
         }
-        .buttonStyle(OnboardingChoiceStyle(isSelected: isSelected))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 52)
+        }
     }
 
     // MARK: - The day so far
@@ -277,7 +344,7 @@ struct ClassesScene: View {
             flow.feel.tick()
             show(next)
         } else {
-            flow.go(to: .widgets)
+            flow.goOn()
         }
     }
 
@@ -286,14 +353,17 @@ struct ClassesScene: View {
         focus = nil
         period = slot.period
         name = slot.name(in: model.config) ?? ""
+        settled = name.nilIfBlank
         room = model.config.customization(for: .period(slot.period))?.room ?? ""
         isLit = slot.isLit(in: model.config)
         form(isLit ? .emoji(slot.emoji(in: model.config)) : .world)
     }
 
-    /// Forms the class out of the light, if it isn't already.
-    private func light(_ slots: [ClassSlot]) {
+    /// Takes the name as the answer, and forms the class out of the light if it
+    /// isn't already.
+    private func settle(_ slots: [ClassSlot]) {
         guard let period, let typed = name.nilIfBlank else { return }
+        settled = name
         let emoji = model.config.customization(for: .period(period))?.emoji?.nilIfBlank ?? ScheduleStyle.subjectEmoji(typed)
         guard !isLit || flow.classForm != .emoji(emoji) else { return }
         ignite(emoji, slots: slots)
@@ -312,6 +382,7 @@ struct ClassesScene: View {
         model.updateConfig { $0.freePeriods.insert(slot.period) }
         name = ""
         room = ""
+        settled = nil
         ignite(ScheduleStyle.emoji(for: .free, name: nil), slots: slots)
     }
 
@@ -327,25 +398,25 @@ struct ClassesScene: View {
         flow.stage.show(form, over: 1)
     }
 
-    /// The keyboard has gone: whatever was typed is the answer, even nothing.
+    /// The keyboard has gone: whatever was typed is the answer.
     private func finishTyping(_ slots: [ClassSlot]) {
+        name = typedName ?? ""
         save()
-        guard !flow.isLeaving else { return }
-        if name.nilIfBlank != nil {
-            light(slots)
-        } else if let period, !model.config.freePeriods.contains(period), isLit {
-            isLit = false
-            form(.world)
-        }
+        if !flow.isLeaving { settle(slots) }
+    }
+
+    /// What was typed, spelled as the school does if it is one of its courses.
+    private var typedName: String? {
+        name.nilIfBlank.map { CourseCatalog.course(named: $0) ?? $0 }
     }
 
     private func save() {
         guard let period else { return }
         // A free period keeps the class it had, for when it is one again.
-        guard name.nilIfBlank != nil || !model.config.freePeriods.contains(period) else { return }
+        guard typedName != nil || !model.config.freePeriods.contains(period) else { return }
         let key = PeriodID.period(period).storageKey
         var details = model.config.customizations[key] ?? PeriodCustomization()
-        details.name = name.nilIfBlank
+        details.name = typedName
         details.room = room.nilIfBlank
         let isNamed = details.name != nil && model.config.freePeriods.contains(period)
         guard isNamed || details != (model.config.customizations[key] ?? PeriodCustomization()) else { return }
@@ -390,32 +461,5 @@ private struct ClassSlot: Identifiable {
         guard !config.freePeriods.contains(period) else { return ScheduleStyle.emoji(for: .free, name: nil) }
         return config.customization(for: .period(period))?.emoji?.nilIfBlank
             ?? ScheduleStyle.subjectEmoji(name(in: config))
-    }
-}
-
-/// Class names to offer. The most common come first, and any class can still
-/// be typed.
-private enum Subject {
-    private static let common = [
-        "English", "Algebra", "Biology", "Geometry", "Chemistry", "World History", "Physics", "US History",
-        "PE", "Spanish", "Precalculus", "Government", "Calculus", "Computer Science", "Statistics", "Psychology",
-        "Health", "French", "Economics", "Art", "Band", "Orchestra", "Choir", "Photography", "Engineering",
-        "Business", "Mandarin", "German", "Hebrew", "Latin", "Theatre", "Dance", "Astronomy", "Anatomy",
-        "Environmental Science", "Accounting", "Marketing", "Journalism", "Film", "Ceramics", "Culinary Arts",
-        "Driver Education", "Sociology", "Creative Writing",
-    ]
-    private static let advanced = [
-        "AP Biology", "AP Calculus", "AP Chemistry", "AP Computer Science", "AP Economics", "AP English",
-        "AP Environmental Science", "AP Government", "AP Human Geography", "AP Physics", "AP Psychology",
-        "AP Spanish", "AP Statistics", "AP US History", "AP World History",
-    ]
-
-    /// The common subjects, or those with a word that starts with each word typed.
-    static func matching(_ typed: String) -> [String] {
-        let words = typed.lowercased().split(separator: " ")
-        return words.isEmpty ? common : (common + advanced).filter { subject in
-            let parts = subject.lowercased().split(separator: " ")
-            return words.allSatisfy { word in parts.contains { $0.hasPrefix(word) } }
-        }
     }
 }

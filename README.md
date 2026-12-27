@@ -86,8 +86,10 @@ and Explore.
 4. **Lunch** — tap the world for 4th, 5th or 6th, then how much of it is lunch
    and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
    saved as it is chosen.
-5. **Classes** — tap a subject or type a name, and the light forms its emoji.
-   Rooms are optional, and any class can wait.
+5. **Classes** — type a name and pick a match from Stevenson's own courses
+   (`CourseCatalog` in ScheduleKit, which knows "apush" and "calc bc"), or keep
+   what was typed. The light forms the class's emoji. Rooms are optional, and any
+   period can be free, skipped or gone back to.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they

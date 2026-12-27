@@ -38,6 +38,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
+    /// The least room, in points, that the words leave for the light.
+    var minStage: CGFloat = 150
     /// Whether a sideways drag moves to the neighbouring scene. On the light it
     /// does so only if the scene has no use for the touch itself.
     var turnsPages = true
@@ -96,7 +98,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                     flow.endDrag(predicted: 0)
                 }
         }
-        .frame(minHeight: isSideways ? 0 : 150, maxHeight: .infinity)
+        .frame(minHeight: isSideways ? 0 : minStage, maxHeight: .infinity)
         .onGeometryChange(for: CGRect.self) { geometry in
             geometry.frame(in: .global)
         } action: { frame in
