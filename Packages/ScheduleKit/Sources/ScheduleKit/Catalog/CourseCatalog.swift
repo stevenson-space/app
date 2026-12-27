@@ -29,10 +29,11 @@ public enum CourseCatalog {
     }
 
     /// "U.S." and "P.E." are single words, and case and accents don't matter.
+    /// The plus stays, since Academic Literacy 2+ isn't Academic Literacy 2.
     fileprivate static func words(in text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
             .filter { $0 != "." && $0 != "'" && $0 != "’" }
-            .split { !$0.isLetter && !$0.isNumber }
+            .split { !$0.isLetter && !$0.isNumber && $0 != "+" }
             .map(String.init)
     }
 
@@ -86,6 +87,7 @@ public enum CourseCatalog {
         Course("Publication Design and Production", "yearbook"),
         Course("Academic Literacy 1"),
         Course("Academic Literacy 2"),
+        Course("Academic Literacy 2+"),
         Course("ELD 1", "english language development"),
         Course("ELD 2", "english language development"),
         Course("ELD 3 Language", "english language development"),
@@ -100,7 +102,8 @@ public enum CourseCatalog {
         Course("Precalculus", "precalc", "math"),
         Course("Geometry AB/BC", "geo ab", "math"),
         Course("Algebra 2 AB/BC", "alg 2 ab", "math"),
-        Course("AP Precalculus", "ap precalc"),
+        Course("AP Precalculus AB", "ap precalc ab"),
+        Course("AP Precalculus BC", "ap precalc bc"),
         Course("AP Calculus AB", "ap calc ab", "calc ab"),
         Course("AP Calculus BC", "ap calc bc", "calc bc"),
         Course("AP Statistics", "ap stats"),
@@ -142,8 +145,8 @@ public enum CourseCatalog {
         Course("AP US History", "apush", "ap united states history"),
         Course("AP US Government", "ap gov", "ap united states government and politics"),
         Course("AP Comparative Government and Politics", "ap comp gov", "ap gov comparative"),
-        Course("AP Macroeconomics", "ap macro", "ap econ"),
-        Course("AP Microeconomics", "ap micro", "ap econ"),
+        Course("AP Macroeconomics", "ap macro", "ap economics"),
+        Course("AP Microeconomics", "ap micro", "ap economics"),
         Course("AP Psychology", "ap psych"),
         Course("AP Human Geography", "ap hug", "aphg"),
         Course("AP European History", "ap euro"),
@@ -164,10 +167,10 @@ public enum CourseCatalog {
         Course("French 2"),
         Course("French 3"),
         Course("AP French Language"),
-        Course("Mandarin Chinese 1"),
-        Course("Mandarin Chinese 2"),
-        Course("Mandarin Chinese 3"),
-        Course("Mandarin Chinese 4"),
+        Course("Mandarin Chinese 1", "chinese 1"),
+        Course("Mandarin Chinese 2", "chinese 2"),
+        Course("Mandarin Chinese 3", "chinese 3"),
+        Course("Mandarin Chinese 4", "chinese 4"),
         Course("Intermediate Mandarin Chinese Language Arts"),
         Course("Chinese Literature, Media and Culture"),
         Course("AP Chinese Language and Culture", "ap mandarin"),
@@ -184,10 +187,10 @@ public enum CourseCatalog {
         Course("AP Latin"),
 
         // Computer Science, Engineering and Technology
-        Course("Computer Programming 1", "cs 1", "comp sci", "coding"),
-        Course("Computer Programming 2", "cs 2", "comp sci", "coding"),
-        Course("AP Computer Science A", "ap cs", "apcsa", "ap comp sci a", "csa"),
-        Course("AP Computer Science Principles", "ap cs", "apcsp", "ap comp sci principles", "csp"),
+        Course("Computer Programming 1", "cs 1", "comp sci", "computer science", "coding"),
+        Course("Computer Programming 2", "cs 2", "comp sci", "computer science", "coding"),
+        Course("AP Computer Science A", "ap cs", "apcsa", "ap comp sci a", "csa", "computer science"),
+        Course("AP Computer Science Principles", "ap cs", "apcsp", "ap comp sci principles", "csp", "computer science"),
         Course("Computer Science Algorithms", "cs algorithms", "algo"),
         Course("AP Cybersecurity", "ap cyber"),
         Course("Mobile App Development", "app dev"),
@@ -223,7 +226,7 @@ public enum CourseCatalog {
         Course("Driver Education", "drivers ed", "driver ed"),
 
         // Business
-        Course("Introduction to Business", "intro to business"),
+        Course("Introduction to Business", "intro to business", "business"),
         Course("Personal Finance"),
         Course("Marketing"),
         Course("Entrepreneurship"),
@@ -268,8 +271,8 @@ public enum CourseCatalog {
         Course("AP Art: Drawing, 2D and 3D Design", "ap studio art", "ap art and design"),
         Course("AP Photography and Digital Design"),
         Course("AP Art History", "apah"),
-        Course("Freshman Band"),
-        Course("Symphonic Band"),
+        Course("Freshman Band", "band"),
+        Course("Symphonic Band", "band"),
         Course("Wind Symphony", "band"),
         Course("Wind Ensemble", "band"),
         Course("Stevenson Singers", "choir"),
@@ -292,8 +295,8 @@ public enum CourseCatalog {
         Course("Dance 3"),
         Course("Dance 4"),
         Course("Concert Dance"),
-        Course("Jazz Fusion", "dance"),
-        Course("Technical Skills", "dance"),
+        Course("Jazz Fusion", "jazz dance"),
+        Course("Technical Skills", "technical dance"),
         Course("Dance Leadership"),
         Course("Acting 1", "theatre", "theater", "drama"),
         Course("Acting 2", "theatre", "theater", "drama"),
