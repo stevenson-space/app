@@ -53,6 +53,7 @@ struct AlertsScene: View {
                 }
                 .position(metrics.point(0, 0.155))
                 .accessibilityHidden(true)
+            let isUp = hasAlert && hasExample
             ZStack {
                 if let example {
                     // Text has to stay readable when a short screen shrinks the bell.
@@ -65,9 +66,12 @@ struct AlertsScene: View {
                 }
             }
             .animation(.easeInOut(duration: 0.3), value: example)
-            .scaleEffect(hasAlert || reduceMotion ? 1 : 0.86)
-            .offset(y: hasAlert || reduceMotion ? 0 : -metrics.unit * 0.12)
-            .opacity(hasAlert ? 1 : 0)
+            .scaleEffect(isUp || reduceMotion ? 1 : 0.86)
+            .offset(y: isUp || reduceMotion ? 0 : -metrics.unit * 0.12)
+            .opacity(isUp ? 1 : 0)
+            // Goes back up the way it came once there is none to show.
+            .animation(hasExample ? .spring(duration: 0.45, bounce: 0.25) : .smooth(duration: 0.3), value: hasExample)
+            .accessibilityHidden(!isUp)
             .position(metrics.point(0, -0.23))
         } words: {
             VStack(spacing: 18) {
@@ -138,7 +142,8 @@ struct AlertsScene: View {
 
     private func toggle(_ kind: Kind) {
         let turnsOn = !isOn(kind)
-        if turnsOn { shown = kind }
+        // The last one to go is still the example while that leaves.
+        if turnsOn || Kind.allCases.filter(isOn) == [kind] { shown = kind }
         if alertsWereOn {
             model.setNotificationFeatureEnabled(kind.feature, turnsOn)
         } else if turnsOn {
@@ -211,7 +216,9 @@ struct AlertsScene: View {
         }
         .tint(Self.gold)
         .disabled(!isOn)
-        .opacity(isOn ? 1 : 0.4)
+        // A menu dims by itself, a time doesn’t.
+        .opacity(isOn || kind == .classEnd ? 1 : 0.4)
+        .animation(.easeOut(duration: 0.2), value: isOn)
     }
 
     private var leadMenu: some View {
@@ -238,10 +245,15 @@ struct AlertsScene: View {
 
     // MARK: - The alert
 
-    /// One the choices below would send, worded by the real planner.
+    /// Whether the choices below would send any.
+    private var hasExample: Bool {
+        model.notificationAuthDenied || Kind.allCases.contains(where: isOn)
+    }
+
+    /// One the choices below would send, worded by the real planner. With none
+    /// picked it stays as it was, out of sight.
     private var example: PlannedNotification? {
-        let kind = model.notificationAuthDenied ? .classEnd : isOn(shown) ? shown : Kind.allCases.first(where: isOn)
-        guard let kind else { return nil }
+        let kind = model.notificationAuthDenied ? .classEnd : isOn(shown) ? shown : Kind.allCases.first(where: isOn) ?? shown
         guard kind != .classEnd else { return SampleClass(in: model)?.alert }
         var prefs = NotificationPrefs()
         prefs[keyPath: kind.feature] = true
