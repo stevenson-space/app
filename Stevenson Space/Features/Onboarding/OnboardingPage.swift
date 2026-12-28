@@ -44,6 +44,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     var holdsActions = true
     /// Whether there is anything to do next. Without it, the words get its room.
     var hasActions = true
+    /// Whether the light gives way under a finger.
+    var feelsTouch = true
     var stageTouch: ((CGPoint?, StageMetrics) -> Void)?
     @ViewBuilder let overlay: (StageMetrics) -> Overlay
     @ViewBuilder let words: Words
@@ -84,7 +86,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(.rect)
-                .simultaneousGesture(touch(in: geometry, metrics: metrics))
+                .simultaneousGesture(touch(in: geometry, metrics: metrics), isEnabled: feelsTouch)
                 .onChange(of: isTouching) {
                     if !isTouching { liftTouch(metrics) }
                 }

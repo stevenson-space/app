@@ -52,7 +52,8 @@ struct ControlsScene: View {
     }
 
     var body: some View {
-        OnboardingPage(height: 0.86) { metrics in
+        // On the Action button a finger moves the row, so the light stays as it is.
+        OnboardingPage(height: 0.86, feelsTouch: screen != .actionButton) { metrics in
             // Worked out here, not again for every frame.
             let time = SampleClass(in: model)?.time
             TimelineView(.animation) { _ in
