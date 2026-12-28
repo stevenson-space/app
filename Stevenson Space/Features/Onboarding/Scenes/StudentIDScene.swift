@@ -7,6 +7,8 @@ struct StudentIDScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var isTouched = false
 
     var body: some View {
@@ -27,9 +29,10 @@ struct StudentIDScene: View {
                         flow.opensStudentID.toggle()
                         flow.feel.tick()
                     } label: {
-                        Label(flow.opensStudentID ? "ID setup selected" : "Set up my ID after onboarding",
-                              systemImage: flow.opensStudentID ? "checkmark.circle.fill" : "plus.circle")
-                            .contentTransition(.symbolEffect(.replace))
+                        ZStack {
+                            setupLabel("Set up my ID after onboarding", symbol: "plus.circle", isShown: !flow.opensStudentID)
+                            setupLabel("ID setup selected", symbol: "checkmark.circle.fill", isShown: flow.opensStudentID)
+                        }
                     }
                     .buttonStyle(OnboardingQuietButtonStyle())
                     .accessibilityAddTraits(flow.opensStudentID ? .isSelected : [])
@@ -45,6 +48,21 @@ struct StudentIDScene: View {
             try? await Task.sleep(for: .seconds(1.3))
             await showTick()
         }
+    }
+
+    /// One of the two things that button says. Both are always there, each in its
+    /// own place, and one is gone before the other comes in.
+    private func setupLabel(_ title: String, symbol: String, isShown: Bool) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .scaleEffect(isShown || reduceMotion ? 1 : 0.5)
+                .animation(isShown ? .spring(duration: 0.35, bounce: 0.4).delay(0.1) : .linear(duration: 0.01).delay(0.1), value: isShown)
+        }
+        .opacity(isShown ? 1 : 0)
+        .animation(isShown ? .easeOut(duration: 0.2).delay(0.1) : .easeOut(duration: 0.1), value: isShown)
+        .accessibilityHidden(!isShown)
     }
 
     private func showTick() async {
