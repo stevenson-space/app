@@ -579,10 +579,14 @@ private struct WholeRows: Layout {
 
 /// A match, lit while it is pressed.
 private struct MatchStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(.white.opacity(configuration.isPressed ? 0.12 : 0))
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            // iOS 18 keeps the matches up until this ends, over what has jumped
+            // into their place with Reduce Motion.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
