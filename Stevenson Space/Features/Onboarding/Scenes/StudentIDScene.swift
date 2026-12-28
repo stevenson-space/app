@@ -52,7 +52,8 @@ struct StudentIDScene: View {
         flow.stage.show(.tick, over: 0.6)
         flow.feel.succeed()
         try? await Task.sleep(for: .seconds(1.6))
-        guard flow.scene == .studentID else { return }
+        // Also once a finger has taken over, but not over the landing.
+        guard flow.scene == .studentID, !flow.isLeaving else { return }
         flow.stage.show(.code, over: 0.8)
     }
 }
