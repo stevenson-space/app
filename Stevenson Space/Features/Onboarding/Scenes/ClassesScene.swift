@@ -28,6 +28,8 @@ struct ClassesScene: View {
     @State private var isReady = false
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var isPeriodFocused: Bool
+    /// How tall a match is, at the least.
+    @ScaledMetric(relativeTo: .body) private var matchHeight = 44.0
 
     var body: some View {
         let slots = ClassSlot.all(in: model.config, catalog: model.catalog)
@@ -37,11 +39,11 @@ struct ClassesScene: View {
 
         // The keyboard and the matches leave little room, so the light gives way.
         OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, turnsPages: false, holdsActions: focus == nil,
-                       hasActions: !isSearching, stageTouch: { point, _ in if point != nil { focus = nil } }) { metrics in
+                       hasActions: !isSearching, stageTouch: { point, _ in if point != nil { focus = nil } }) { _ in
             OnTheLight {
                 if let current, !isLit {
                     Text(String(current.period))
-                        .font(.system(size: metrics.unit * 0.15, weight: .semibold, design: .rounded))
+                        .font(.system(size: OnTheLight<EmptyView>.unit * 0.15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.6), radius: 6)
                         .id(current.period)
@@ -57,12 +59,26 @@ struct ClassesScene: View {
                 VStack(spacing: isSearching ? 10 : 14) {
                     question(current)
                     nameField(current, slots: slots)
-                    if isSearching {
-                        matches(slots)
-                            .allowsHitTesting(isReady)
-                    } else {
-                        options(current, slots: slots)
+                        // What comes and goes in it moves with it.
+                        .geometryGroup()
+                    // One goes as the other comes, in the same place.
+                    ZStack(alignment: .top) {
+                        if isSearching {
+                            matches(slots)
+                                .allowsHitTesting(isReady)
+                                .transition(.asymmetric(
+                                    insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.06))
+                                        .combined(with: reduceMotion ? .identity : .scale(scale: 0.96, anchor: .top)),
+                                    removal: .fadesOut(over: 0.15, unless: reduceMotion)))
+                        } else {
+                            options(current, slots: slots)
+                                .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.12)),
+                                                        removal: .fadesOut(over: 0.12, unless: reduceMotion)))
+                        }
                     }
+                    // As wide for either, or the matches would come in from one side.
+                    .frame(maxWidth: .infinity)
+                    .geometryGroup()
                     if focus == nil {
                         periods(slots, current: current)
                     }
@@ -84,9 +100,11 @@ struct ClassesScene: View {
                             .buttonStyle(OnboardingQuietButtonStyle())
                     }
                 }
-                .arrives(after: 0.5)
+                // At once when it has only made room for the matches.
+                .arrives(after: isReady ? 0.05 : 0.5)
             }
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: isSearching)
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus == nil)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isLit)
         .onAppear {
@@ -247,63 +265,116 @@ struct ClassesScene: View {
     }
 
     /// The school's courses that match, and what was typed as it is, since any
-    /// name will do. Where there is no room for them all, the best stay.
+    /// name will do. The room for them stays the same as they come and go, so
+    /// that nothing round them moves. Where they don't all fit, the best stay.
+    @ViewBuilder
     private func matches(_ slots: [ClassSlot]) -> some View {
         let courses = CourseCatalog.suggestions(for: name)
-        return ViewThatFits(in: .vertical) {
-            ForEach((0...courses.count).reversed(), id: \.self) { count in
-                matchList(Array(courses.prefix(count)), slots: slots)
+        if dynamicTypeSize.isAccessibilitySize {
+            // The page scrolls, and a name can take several lines.
+            matchList(courses, height: nil, slots: slots)
+        } else {
+            let rows = WholeRows(least: matchHeight, roomy: matchHeight * 1.15, limit: 5)
+            rows {
+                GeometryReader { geometry in
+                    let (count, height) = rows.fit(in: geometry.size.height)
+                    matchList(Array(courses.prefix(count - (typedMatch == nil ? 0 : 1))), height: height, slots: slots)
+                }
             }
         }
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 24)
     }
 
-    private func matchList(_ courses: [String], slots: [ClassSlot]) -> some View {
-        // Nothing to add when it is a course already, however it is typed.
-        let typed = CourseCatalog.course(named: name) == nil ? name.nilIfBlank : nil
+    /// What was typed, unless it is a course already, however it is typed.
+    private var typedMatch: String? {
+        CourseCatalog.course(named: name) == nil ? name.nilIfBlank : nil
+    }
+
+    private func matchList(_ courses: [String], height: CGFloat?, slots: [ClassSlot]) -> some View {
+        let typed = typedMatch
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return VStack(spacing: 0) {
             ForEach(courses, id: \.self) { course in
-                match(course, slots: slots) {
-                    Text(ScheduleStyle.subjectEmoji(course)).accessibilityHidden(true)
+                match(course, isLast: typed == nil && course == courses.last, height: height, slots: slots) {
+                    Text(ScheduleStyle.subjectEmoji(course)).font(.callout)
                 } title: {
-                    Text(course)
-                }
-                if typed != nil || course != courses.last {
-                    Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5).padding(.leading, 52)
+                    Text(highlighted(course))
                 }
             }
             if let typed {
-                match(typed, slots: slots) {
-                    Image(systemName: "plus").accessibilityHidden(true)
+                match(typed, isLast: true, height: height, slots: slots) {
+                    Image(systemName: "plus").font(.footnote.weight(.semibold))
                 } title: {
                     Text("Use “\(typed)”")
                 }
             }
         }
+        .background(.white.opacity(0.09), in: shape)
+        .clipShape(shape)
+        .overlay { shape.strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.10)) }
+        .padding(.horizontal, 24)
+        // Those that stay move to their new places as the others come and go.
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: courses)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: typed == nil)
     }
 
-    private func match(_ answer: String, slots: [ClassSlot], @ViewBuilder icon: () -> some View,
-                       @ViewBuilder title: () -> some View) -> some View {
+    private func match(_ answer: String, isLast: Bool, height: CGFloat?, slots: [ClassSlot],
+                       @ViewBuilder icon: () -> some View, @ViewBuilder title: () -> some View) -> some View {
         Button {
             name = answer
             settle(slots)
             save()
         } label: {
             HStack(spacing: 12) {
-                icon().frame(minWidth: 26)
+                icon()
+                    .frame(width: 30, height: 30)
+                    .background(.white.opacity(0.10), in: .circle)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .accessibilityHidden(true)
                 title()
+                    .contentTransition(.identity)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 1)
                     .minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
             }
             .font(.body)
             .foregroundStyle(.white)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
+            .padding(.vertical, height == nil ? 6 : 0)
+            .frame(height: height)
             .frame(minHeight: 44)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(.white.opacity(0.10)).frame(height: 0.5).padding(.leading, 54)
+                    .opacity(isLast ? 0 : 1)
+            }
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MatchStyle())
+        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.25).delay(0.08)),
+                                removal: .fadesOut(over: 0.12, unless: reduceMotion)))
+    }
+
+    /// The course with what was typed picked out in it. One found by a nickname
+    /// has nothing to pick out, and is left as it is.
+    private func highlighted(_ course: String) -> AttributedString {
+        let whole = AttributedString(course)
+        guard contrast != .increased else { return whole }
+        var title = whole
+        title.foregroundColor = .white.opacity(0.68)
+        var isFound = false
+        for word in name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }) {
+            var rest = title.startIndex..<title.endIndex
+            while let range = title[rest].range(of: String(word), options: [.caseInsensitive, .diacriticInsensitive]) {
+                let isStart = range.lowerBound == title.startIndex
+                    || !title.characters[title.characters.index(before: range.lowerBound)].isLetter
+                if isStart {
+                    title[range].foregroundColor = .white
+                    isFound = true
+                    break
+                }
+                rest = range.upperBound..<title.endIndex
+            }
+        }
+        return isFound ? title : whole
     }
 
     // MARK: - The day so far
@@ -459,9 +530,13 @@ struct ClassesScene: View {
     }
 }
 
-/// Keeps what it holds at the centre of the light, which takes longer than the
-/// page does to make room for the keyboard.
+/// Keeps what it holds at the centre of the light and in proportion to it. The
+/// light takes longer than the page does to make room for the keyboard.
 private struct OnTheLight<Content: View>: View {
+    /// What one stage unit is worth to the content: the most it ever is, so that
+    /// it is only ever drawn smaller.
+    static var unit: CGFloat { 560 }
+
     @Environment(OnboardingFlow.self) private var flow
 
     @ViewBuilder let content: Content
@@ -472,9 +547,42 @@ private struct OnTheLight<Content: View>: View {
                 let stage = geometry.frame(in: .global)
                 let light = flow.stage.point(0, 0)
                 ZStack { content }
+                    .scaleEffect((flow.stage.point(1, 0).x - light.x) / Self.unit)
                     .position(x: light.x - stage.minX, y: light.y - stage.minY)
             }
         }
+    }
+}
+
+/// As tall as the whole rows there is room for, up to a limit. They are roomy if
+/// that many fit.
+private struct WholeRows: Layout {
+    let least: CGFloat
+    let roomy: CGFloat
+    let limit: Int
+
+    func fit(in height: CGFloat) -> (count: Int, height: CGFloat) {
+        // Half a point for what rounding to pixels takes off.
+        if height + 0.5 >= roomy * CGFloat(limit) { return (limit, roomy) }
+        return (min(max(Int((height + 0.5) / least), 1), limit), least)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (count, height) = fit(in: min(proposal.height ?? .infinity, roomy * CGFloat(limit)))
+        return CGSize(width: proposal.replacingUnspecifiedDimensions().width, height: CGFloat(count) * height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
+    }
+}
+
+/// A match, lit while it is pressed.
+private struct MatchStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.white.opacity(configuration.isPressed ? 0.12 : 0))
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 

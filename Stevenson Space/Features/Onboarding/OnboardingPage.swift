@@ -135,6 +135,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                     .allowsHitTesting(isReady)
                     .padding(.horizontal, 24)
                     .padding(.top, scrolls ? 8 : 22)
+                    // Out of the way before anything takes its place.
+                    .transition(.asymmetric(insertion: .opacity, removal: .fadesOut(over: 0.1, unless: reduceMotion)))
             }
         }
         .frame(maxWidth: 520)
@@ -259,6 +261,14 @@ private struct LetterReveal: TextRenderer {
             }
             context.draw(letter)
         }
+    }
+}
+
+extension AnyTransition {
+    /// Fades out quickly, or goes at once with Reduce Motion: what comes next is
+    /// in its place already.
+    static func fadesOut(over duration: Double, unless reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .identity : .opacity.animation(.easeOut(duration: duration))
     }
 }
 
