@@ -205,7 +205,9 @@ struct ClassesScene: View {
                     .lineLimit(1)
                     .hidden()
                     .overlay {
-                        TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white), axis: .vertical)
+                        // Reads as a button until it is tapped, and as a placeholder from then on.
+                        TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white.opacity(focus == .room ? 0.5 : 1)),
+                                  axis: .vertical)
                             .fontWeight(.medium)
                             .lineLimit(1)
                             .foregroundStyle(.white)
