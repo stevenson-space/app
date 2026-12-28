@@ -52,6 +52,13 @@ final class OnboardingFlow {
     var next: OnboardingScene? { isReplay ? .everywhere : scene.next }
     var previous: OnboardingScene? { isReplay ? .everywhere : scene.previous }
 
+    /// The stage that Skip goes on to, or nil when all that is left is the app.
+    var nextStage: OnboardingStage? {
+        let stages = OnboardingStage.allCases
+        guard !isReplay, let index = stages.firstIndex(where: { $0.scenes.contains(scene) }) else { return nil }
+        return stages.dropFirst(index + 1).first
+    }
+
     /// On to the next scene.
     func goOn() {
         if let next { go(to: next) }

@@ -155,8 +155,8 @@ struct OnboardingView: View {
     }
 }
 
-/// Back, how far along this is, and the way out to the app, which is there from
-/// the first frame.
+/// Back, how far along this is, and a way past the rest of the stage, which is
+/// there from the first frame. From the last stage it leads out to the app.
 private struct OnboardingTopBar: View {
     @Environment(OnboardingFlow.self) private var flow
 
@@ -193,8 +193,14 @@ private struct OnboardingTopBar: View {
                 Spacer()
                 // The last scene has nothing left to skip.
                 if flow.scene != .everywhere {
-                    Button("Skip", action: leave)
-                        .accessibilityHint("Opens the app")
+                    Button("Skip") {
+                        if let scene = flow.nextStage?.scenes.first {
+                            flow.go(to: scene)
+                        } else {
+                            leave()
+                        }
+                    }
+                    .accessibilityHint(flow.nextStage.map { "Goes to \($0.rawValue)" } ?? "Opens the app")
                 }
             }
             .buttonStyle(OnboardingQuietButtonStyle())
