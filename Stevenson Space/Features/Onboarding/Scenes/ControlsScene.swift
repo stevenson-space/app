@@ -238,20 +238,19 @@ struct ControlsScene: View {
                 guard await pause(index == 0 ? 1.15 : 0.3) else { return }
                 withAnimation(.spring(duration: 0.5, bounce: 0.3)) { landed = index + 1 }
                 guard await pause(0.14) else { return }
-                pulse(from: index)
                 flow.feel.arrive(note: index)
             }
         case .lockScreen:
             for index in 0..<2 {
                 guard await pause(index == 0 ? 0.5 : 0.3) else { return }
-                pulse(from: index)
                 flow.feel.arrive(note: 3 + index)
             }
         case .actionButton:
             guard await pause(1.3) else { return }
             flow.feel.press()
             flow.stage.press(true)
-            pulse(from: 0)
+            let button = place.rims[0]
+            flow.stage.pulse(from: button.x, button.y)
             guard await pause(0.45) else { return }
             flow.stage.press(false)
             flow.feel.arrive(note: 5)
@@ -271,10 +270,5 @@ struct ControlsScene: View {
     private func pause(_ seconds: Double) async -> Bool {
         try? await Task.sleep(for: .seconds(seconds))
         return await flow.canPlay(.controls)
-    }
-
-    private func pulse(from index: Int) {
-        let rim = place.rims[index]
-        flow.stage.pulse(from: rim.x, rim.y)
     }
 }
