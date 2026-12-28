@@ -23,8 +23,7 @@ struct EverywhereScene: View {
             }
         } words: {
             OnboardingWords(headline: "You’re all set.",
-                            detail: hasSchedule ? "Tap a feature to see it again."
-                                : "Add your classes anytime in\nSettings → My Schedule.")
+                            detail: hasSchedule ? nil : "Add your classes anytime in\nSettings → My Schedule.")
         } actions: {
             Button(flow.opensStudentID ? "Set up my ID" : "Get started", action: finish)
                 .buttonStyle(OnboardingPrimaryButtonStyle())

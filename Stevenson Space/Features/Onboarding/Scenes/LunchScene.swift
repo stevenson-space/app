@@ -72,10 +72,8 @@ struct LunchScene: View {
         return "What do you do in \(placement.period)\(remaining.rawValue)?"
     }
 
-    private func detail(_ placement: LunchPlacement?) -> String {
-        guard let placement else {
-            return "Choose your lunch period to personalize your schedule."
-        }
+    private func detail(_ placement: LunchPlacement?) -> String? {
+        guard let placement else { return nil }
         guard let remaining = placement.remainingHalf else { return "The lunch menus are in the app too." }
         return otherHalfSummary(placement, halfName: "\(placement.period)\(remaining.rawValue)")
     }
