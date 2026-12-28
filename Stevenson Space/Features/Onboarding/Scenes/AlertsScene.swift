@@ -196,16 +196,13 @@ struct AlertsScene: View {
 
     private func banner(_ alert: PlannedNotification, unit: CGFloat) -> some View {
         HStack(spacing: unit * 0.03) {
-            RoundedRectangle(cornerRadius: unit * 0.027, style: .continuous)
-                .fill(LinearGradient(colors: [StevensonPalette.fieldTop, StevensonPalette.fieldBottom],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay {
-                    Circle().trim(from: 0, to: 0.62)
-                        .stroke(StevensonPalette.gold, style: StrokeStyle(lineWidth: unit * 0.011, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .padding(unit * 0.027)
-                }
-                .frame(width: unit * 0.11, height: unit * 0.11)
+            // The file Xcode makes from the app's icon, so it is always the real one.
+            if let icon = UIImage(named: "AppIcon60x60") {
+                Image(uiImage: icon)
+                    .resizable()
+                    .frame(width: unit * 0.11, height: unit * 0.11)
+                    .clipShape(.rect(cornerRadius: unit * 0.025, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: unit * 0.004) {
                 HStack(alignment: .firstTextBaseline, spacing: unit * 0.02) {
                     Text(alert.title)
