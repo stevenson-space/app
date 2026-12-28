@@ -76,18 +76,8 @@ struct LunchScene: View {
         guard let placement else {
             return "Choose your lunch period to personalize your schedule."
         }
-        guard let remaining = placement.remainingHalf else { return menu }
+        guard let remaining = placement.remainingHalf else { return "The lunch menus are in the app too." }
         return otherHalfSummary(placement, halfName: "\(placement.period)\(remaining.rawValue)")
-    }
-
-    /// The first thing on the next menu there is, since the app has those too.
-    private var menu: String {
-        let day = model.preferredLunchDay(startingAt: model.today)
-        guard let item = model.lunchMenu(for: day)?.sections.first?.items.first else {
-            return "The lunch menus are in the app too."
-        }
-        let label = day == model.today ? "Today" : TimeDisplay.shortDayLabel(day)
-        return "The lunch menus are in the app too.\n\(label): \(item)."
     }
 
     // MARK: - The worlds
