@@ -16,6 +16,8 @@ struct WidgetsScene: View {
     /// How many of the screen's widgets have landed.
     @State private var landed = 0
     @State private var isTouched = false
+    /// How wide the words of the Lock Screen's countdown are, in stage units.
+    @State private var countdownWidth = 0.32
     /// When the countdowns began.
     @State private var start = Date.now
 
@@ -64,8 +66,7 @@ struct WidgetsScene: View {
     /// Screen by itself, unless a finger has taken over.
     private func drop() async {
         guard !voiceOver else { return landed = 2 }
-        let spots: [(x: Float, y: Float)] = screen == .home ? [(-0.135, 0.20), (0.135, 0.20)] : [(-0.08, -0.02), (0.19, -0.02)]
-        for (index, spot) in spots.enumerated() {
+        for index in 0..<2 {
             // The first waits for the phone to form.
             let wait = index > 0 ? 0.42 : screen == .home && !isTouched ? 1.15 : 0.5
             try? await Task.sleep(for: .seconds(wait))
@@ -73,6 +74,7 @@ struct WidgetsScene: View {
             withAnimation(.spring(duration: 0.5, bounce: 0.3)) { landed = index + 1 }
             try? await Task.sleep(for: .seconds(0.14))
             guard await flow.canPlay(.widgets) else { return }
+            let spot = middle(of: index)
             flow.stage.pulse(from: spot.x, spot.y)
             flow.feel.arrive(note: (screen == .home ? 0 : 2) + index)
         }
@@ -80,6 +82,16 @@ struct WidgetsScene: View {
         try? await Task.sleep(for: .seconds(2.6))
         guard await flow.canPlay(.widgets), !isTouched else { return }
         show(.lock)
+    }
+
+    /// The middle of one of the screen's widgets, in stage units.
+    private func middle(of index: Int) -> (x: Float, y: Float) {
+        switch screen {
+        case .home: (index == 0 ? -0.135 : 0.135, 0.20)
+        // The first has no edges to see, so its middle is that of its words,
+        // which start at the left of the room it has.
+        case .lock: (index == 0 ? Float(-0.25 + countdownWidth / 2) : 0.185, -0.02)
+        }
     }
 
     // MARK: - The Home Screen
@@ -162,6 +174,7 @@ struct WidgetsScene: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+            .onGeometryChange(for: Double.self) { $0.size.width / unit } action: { countdownWidth = $0 }
             .frame(width: unit * 0.32, alignment: .leading)
             .modifier(Landing(hasLanded: landed > 0, height: unit * 0.16))
             .position(metrics.point(-0.09, -0.02))
