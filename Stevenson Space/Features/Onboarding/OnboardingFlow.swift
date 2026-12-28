@@ -33,13 +33,9 @@ final class OnboardingFlow {
     var isLeaving = false
     /// Whether to end on the ID tab, for a student who asked to add theirs.
     var opensStudentID = false
-    /// How far a finger has dragged toward a neighbouring scene, -1 to 1.
-    private(set) var drag = 0.0
     /// Whether the scene was opened from the grid at the end, which is then where
     /// it leads back to, either way.
     private(set) var isReplay = false
-    /// Whether the last scene was dragged away, so it has already faded out.
-    private(set) var wasDragged = false
     /// What the light forms for the class being named.
     var classForm = LightForm.world
 
@@ -74,15 +70,12 @@ final class OnboardingFlow {
         if self.scene != scene { feel.turn() }
         self.scene = scene
         isReplay = false
-        wasDragged = drag != 0
-        drag = 0
     }
 
-    /// Whether a scene that plays by itself may go on. It waits out a page being
-    /// turned, and the answer is no once the student has gone somewhere else.
-    func canPlay(_ scene: OnboardingScene) async -> Bool {
-        while drag != 0, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
-        return !Task.isCancelled && self.scene == scene && !isLeaving
+    /// Whether a scene that plays by itself may go on: not once the student has
+    /// gone somewhere else.
+    func canPlay(_ scene: OnboardingScene) -> Bool {
+        !Task.isCancelled && self.scene == scene && !isLeaving
     }
 
     private func form(of scene: OnboardingScene) -> LightForm {
@@ -98,32 +91,5 @@ final class OnboardingFlow {
         case .alerts: .bell
         case .everywhere: .tiles
         }
-    }
-
-    // MARK: - Swiping between scenes
-
-    func drag(by fraction: Double) {
-        // Back to where it began, or past it: let go of the scene it was heading for.
-        if drag != 0, drag * fraction <= 0 { stage.show(form(of: scene)) }
-        guard fraction != 0, isOpen, !isLeaving, let neighbor = neighbor(toward: fraction) else {
-            drag = 0
-            return
-        }
-        drag = min(max(fraction, -1), 1)
-        stage.drag(to: form(of: neighbor), progress: abs(drag))
-    }
-
-    func endDrag(predicted: Double) {
-        guard drag != 0 else { return }
-        if abs(predicted) > 0.4, predicted.sign == drag.sign, let neighbor = neighbor(toward: drag) {
-            go(to: neighbor)
-        } else {
-            stage.show(form(of: scene))
-            withAnimation(.smooth(duration: 0.35)) { drag = 0 }
-        }
-    }
-
-    private func neighbor(toward fraction: Double) -> OnboardingScene? {
-        fraction < 0 ? next : previous
     }
 }

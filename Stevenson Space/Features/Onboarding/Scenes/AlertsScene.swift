@@ -78,7 +78,7 @@ struct AlertsScene: View {
         .task { await model.refreshNotificationAuthorization() }
         .task {
             try? await Task.sleep(for: .seconds(1.25))
-            guard await flow.canPlay(.alerts) else { return }
+            guard flow.canPlay(.alerts) else { return }
             ring()
         }
         .onDisappear { flow.feel.hushBell() }

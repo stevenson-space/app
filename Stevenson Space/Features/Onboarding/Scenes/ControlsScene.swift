@@ -269,6 +269,6 @@ struct ControlsScene: View {
     /// Whether to go on after waiting.
     private func pause(_ seconds: Double) async -> Bool {
         try? await Task.sleep(for: .seconds(seconds))
-        return await flow.canPlay(.controls)
+        return flow.canPlay(.controls)
     }
 }

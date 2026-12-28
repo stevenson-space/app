@@ -38,7 +38,7 @@ struct ClassesScene: View {
         let isSearching = isSearching
 
         // The keyboard and the matches leave little room, so the light gives way.
-        OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, turnsPages: false, holdsActions: focus == nil,
+        OnboardingPage(height: 0.56, minStage: focus == nil ? 150 : 64, holdsActions: focus == nil,
                        hasActions: !isSearching, stageTouch: { point, _ in if point != nil { focus = nil } }) { _ in
             OnTheLight {
                 if let current, !isLit {

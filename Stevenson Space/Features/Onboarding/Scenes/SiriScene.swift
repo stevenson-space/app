@@ -100,7 +100,7 @@ struct SiriScene: View {
             return flow.stage.speak(0.5, answering: true)
         }
         try? await Task.sleep(for: .seconds(1.2))
-        while let exchange, await flow.canPlay(.siri) {
+        while let exchange, flow.canPlay(.siri) {
             await say(exchange.question, answering: false)
             try? await Task.sleep(for: .seconds(0.55))
             if let answer = exchange.answer {
@@ -109,7 +109,7 @@ struct SiriScene: View {
             } else {
                 await openStudentID()
             }
-            guard await flow.canPlay(.siri) else { return }
+            guard flow.canPlay(.siri) else { return }
             move(by: 1)
             flow.stage.speak(0.12, answering: false)
             try? await Task.sleep(for: .seconds(0.4))
@@ -120,13 +120,13 @@ struct SiriScene: View {
     private var isFelt: Bool { turn < exchanges.count }
 
     private func openStudentID() async {
-        guard await flow.canPlay(.siri) else { return }
+        guard flow.canPlay(.siri) else { return }
         flow.stage.show(.code, over: 0.75)
         try? await Task.sleep(for: .seconds(0.7))
-        guard await flow.canPlay(.siri) else { return }
+        guard flow.canPlay(.siri) else { return }
         if isFelt { flow.feel.snap() }
         try? await Task.sleep(for: .seconds(1.9))
-        guard await flow.canPlay(.siri) else { return }
+        guard flow.canPlay(.siri) else { return }
         flow.stage.show(.voice, over: 0.75)
         try? await Task.sleep(for: .seconds(0.4))
     }
@@ -134,7 +134,7 @@ struct SiriScene: View {
     private func say(_ text: String, answering: Bool) async {
         let isFelt = isFelt
         for (index, word) in text.split(separator: " ").enumerated() {
-            guard await flow.canPlay(.siri) else { return }
+            guard flow.canPlay(.siri) else { return }
             withAnimation(.easeOut(duration: 0.18)) {
                 if answering { answered = index + 1 } else { asked = index + 1 }
             }
@@ -143,7 +143,7 @@ struct SiriScene: View {
             // Longer words take longer to say.
             try? await Task.sleep(for: .seconds(0.09 + 0.018 * Double(word.count)))
         }
-        if await flow.canPlay(.siri) { flow.stage.speak(answering ? 0.3 : 0.12, answering: answering) }
+        if flow.canPlay(.siri) { flow.stage.speak(answering ? 0.3 : 0.12, answering: answering) }
     }
 
     // MARK: - What is said

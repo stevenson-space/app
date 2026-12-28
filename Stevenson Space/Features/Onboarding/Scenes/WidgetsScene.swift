@@ -70,17 +70,17 @@ struct WidgetsScene: View {
             // The first waits for the phone to form.
             let wait = index > 0 ? 0.42 : screen == .home && !isTouched ? 1.15 : 0.5
             try? await Task.sleep(for: .seconds(wait))
-            guard await flow.canPlay(.widgets) else { return }
+            guard flow.canPlay(.widgets) else { return }
             withAnimation(.spring(duration: 0.5, bounce: 0.3)) { landed = index + 1 }
             try? await Task.sleep(for: .seconds(0.14))
-            guard await flow.canPlay(.widgets) else { return }
+            guard flow.canPlay(.widgets) else { return }
             let spot = middle(of: index)
             flow.stage.pulse(from: spot.x, spot.y)
             flow.feel.arrive(note: (screen == .home ? 0 : 2) + index)
         }
         guard screen == .home, !isTouched else { return }
         try? await Task.sleep(for: .seconds(2.6))
-        guard await flow.canPlay(.widgets), !isTouched else { return }
+        guard flow.canPlay(.widgets), !isTouched else { return }
         show(.lock)
     }
 

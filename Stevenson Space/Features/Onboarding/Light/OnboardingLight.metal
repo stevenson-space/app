@@ -757,8 +757,8 @@ vertex MoteOut moteVertex(uint vid [[vertex_id]],
                           constant float4 *leavingSegments [[buffer(5)]]) {
     Seed m = { vid, random(vid, 1u), random(vid, 2u), random(vid, 3u), random(vid, 4u) };
     float k = u.morph.z;
-    // Motes leave and arrive a little apart. Symmetric, so a morph can be
-    // dragged back the way it came.
+    // Motes leave and arrive a little apart. Symmetric, so a morph can
+    // go back the way it came.
     float eased = easeInOut(0., 1., clamp(k * 1.55 - m.b * .55, 0., 1.));
     // Reduce Motion: a mote goes out where it was, then comes on where it will be,
     // in no order that would look like a sweep.

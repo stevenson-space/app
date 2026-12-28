@@ -29,8 +29,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
 
     /// The scene this page is for, kept while it fades out after another's.
     @State private var scene: OnboardingScene?
-    /// These go back to false however a drag ends, even if the system cuts it off.
-    @GestureState private var isTurning = false
+    /// Goes back to false however a touch ends, even if the system cuts it off.
     @GestureState private var isTouching = false
     @State private var wordsHeight: CGFloat?
     /// Whether the page has been up long enough for a tap to be meant for it.
@@ -40,9 +39,6 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     let height: CGFloat
     /// The least room, in points, that the words leave for the light.
     var minStage: CGFloat = 150
-    /// Whether a sideways drag moves to the neighbouring scene. On the light it
-    /// does so only if the scene has no use for the touch itself.
-    var turnsPages = true
     /// Whether to keep the main button at one height, with room under it for a
     /// second one, so that it never moves from scene to scene.
     var holdsActions = true
@@ -66,19 +62,11 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
         }
         // Its own container, so the headline can be read before the choices above it.
         .accessibilityElement(children: .contain)
-        .contentShape(.rect)
-        .gesture(pageTurn, isEnabled: turnsPages && !scrolls)
-        .opacity(isCurrent ? 1 - min(abs(flow.drag) * 2.2, 1) : flow.wasDragged ? 0 : 1)
-        .offset(x: isCurrent && !reduceMotion ? flow.drag * 70 : 0)
         .onAppear { scene = flow.scene }
         .task {
             // The second tap of a double tap belongs to the scene before.
             try? await Task.sleep(for: .seconds(0.4))
             isReady = true
-        }
-        .onChange(of: isTurning) {
-            // Settles a page whose drag was cut off. One that ended already has.
-            if !isTurning { flow.endDrag(predicted: 0) }
         }
     }
 
@@ -98,9 +86,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                 .contentShape(.rect)
                 .simultaneousGesture(touch(in: geometry, metrics: metrics))
                 .onChange(of: isTouching) {
-                    guard !isTouching else { return }
-                    liftTouch(metrics)
-                    flow.endDrag(predicted: 0)
+                    if !isTouching { liftTouch(metrics) }
                 }
         }
         .frame(minHeight: isSideways ? 0 : minStage, maxHeight: .infinity)
@@ -142,19 +128,6 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
         .frame(maxWidth: 520)
     }
 
-    private var pageTurn: some Gesture {
-        DragGesture(minimumDistance: 16)
-            .updating($isTurning) { _, isTurning, _ in isTurning = true }
-            .onChanged { turnPage(value: $0) }
-            .onEnded { flow.endDrag(predicted: $0.predictedEndTranslation.width / 340) }
-    }
-
-    private func turnPage(value: DragGesture.Value) {
-        // A drag that sets off up or down isn't turning the page.
-        guard flow.drag != 0 || abs(value.translation.width) > abs(value.translation.height) else { return }
-        flow.drag(by: value.translation.width / 340)
-    }
-
     /// The light feels the finger wherever it is on the stage.
     private func touch(in geometry: GeometryProxy, metrics: StageMetrics) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -162,16 +135,9 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
             .onChanged { value in
                 let frame = geometry.frame(in: .global)
                 flow.stage.setTouch(value.location)
-                if let stageTouch {
-                    stageTouch(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
-                } else if turnsPages, !scrolls, flow.drag != 0 || abs(value.translation.width) > 16 {
-                    turnPage(value: value)
-                }
+                stageTouch?(CGPoint(x: value.location.x - frame.minX, y: value.location.y - frame.minY), metrics)
             }
-            .onEnded { value in
-                liftTouch(metrics)
-                flow.endDrag(predicted: value.predictedEndTranslation.width / 340)
-            }
+            .onEnded { _ in liftTouch(metrics) }
     }
 
     private func liftTouch(_ metrics: StageMetrics) {

@@ -54,7 +54,7 @@ final class LightRenderer: NSObject, MTKViewDelegate {
 
     /// Builds the pipelines off the main thread, all at once, along with the
     /// digits of the countdown. Nothing is drawn until then. The bell follows,
-    /// since a finger can drag the light into it before its scene asks for it.
+    /// so that it is ready when its scene comes up.
     func prepare(drawableFormat: MTLPixelFormat) async throws {
         guard pipelines == nil, let library = device.makeDefaultLibrary() else { return }
         async let three: Void = prepare(LightForm.Glyph(text: "3", kind: .digit))

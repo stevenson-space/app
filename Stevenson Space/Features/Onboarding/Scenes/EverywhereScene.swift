@@ -46,7 +46,7 @@ struct EverywhereScene: View {
     private func fill() async {
         try? await Task.sleep(for: .seconds(0.85))
         for index in Self.scenes.indices {
-            guard await flow.canPlay(.everywhere) else { return }
+            guard flow.canPlay(.everywhere) else { return }
             withAnimation(.spring(duration: 0.5, bounce: 0.35)) { filled = index + 1 }
             flow.stage.pulse(from: index.isMultiple(of: 2) ? -0.222 : 0.222, index < 2 ? 0.197 : -0.197)
             // Up a chord, a note a tile.

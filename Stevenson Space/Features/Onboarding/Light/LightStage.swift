@@ -125,7 +125,7 @@ struct LightUniforms {
 
 /// Directs the light. Scenes say what it should be; the stage works out how it
 /// gets there, one frame at a time, on its own clock, so a morph can be hurried,
-/// dragged back and forth, or sent somewhere else part-way.
+/// sent back, or sent somewhere else part-way.
 final class LightStage {
     /// Stage units to the edge of the ring, for placing it on Home's dial.
     static let ringRadius = 0.285
@@ -154,7 +154,6 @@ final class LightStage {
         var progress = 1.0
         var goal = 1.0
         var duration = 1.0
-        var isHeld = false
         var next: (picture: Picture, duration: Double)?
         /// Goes up each time a change begins.
         var changes = 0
@@ -162,8 +161,6 @@ final class LightStage {
         var last: Picture { next?.picture ?? (goal == 0 ? from : to) }
 
         mutating func show(_ picture: Picture, over duration: Double) {
-            let wasHeld = isHeld
-            isHeld = false
             if progress >= 1 {
                 next = nil
                 goal = 1
@@ -174,8 +171,6 @@ final class LightStage {
             } else if picture == from {
                 (goal, next) = (0, nil)
             } else {
-                // One that was only being dragged goes back the way it came.
-                if wasHeld { goal = 0 }
                 next = (picture, duration)
             }
         }
@@ -192,7 +187,7 @@ final class LightStage {
         }
 
         mutating func advance(by delta: Double) {
-            guard !isHeld, progress < 1 else { return }
+            guard progress < 1 else { return }
             let pace = delta / max(next == nil ? duration : min(duration, 0.35), 0.001)
                 // Quick off the mark, so a tap is answered at once.
                 * (0.55 + 1.35 * (goal == 1 ? 1 - progress : progress))
@@ -323,20 +318,6 @@ final class LightStage {
             guard requested == form else { return }
             self.form.show(form, over: duration)
         }
-    }
-
-    /// Holds the light part-way to another form, as a finger drags it there.
-    /// Only a settled light can be dragged.
-    func drag(to form: LightForm, progress: Double) {
-        if self.form.progress >= 1, self.form.to != form {
-            if form == .code { scanPhase = .pi }
-            if form == .controls { move(to: .controlCenter, atOnce: true) }
-            requested = form
-            self.form.show(form, over: 0.9)
-        }
-        guard self.form.to == form, self.form.next == nil else { return }
-        self.form.isHeld = true
-        self.form.progress = min(max(progress, 0.001), 0.999)
     }
 
     /// Rings the bell: whatever the light was gathered to bursts into the ring.
@@ -522,9 +503,9 @@ final class LightStage {
 
     /// Reduce Motion: puts whatever would have travelled where it was going, and
     /// lets how it looked before fade out. It waits for a picture that is still
-    /// on its way in or out to be gone, and for a finger to let go.
+    /// on its way in or out to be gone.
     private func jump() {
-        guard requested == form.to, !form.isHeld else { return }
+        guard requested == form.to else { return }
         var isMoved = day.progress < 1
         day.cut(to: day.last)
         for path in Self.places {
