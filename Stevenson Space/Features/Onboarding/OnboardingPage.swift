@@ -34,6 +34,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     @State private var wordsHeight: CGFloat?
     /// Whether the page has been up long enough for a tap to be meant for it.
     @State private var isReady = false
+    /// Whether all of its words are in.
+    @State private var hasArrived = false
 
     /// How many stage units tall the scene's formation is.
     let height: CGFloat
@@ -44,6 +46,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     var holdsActions = true
     /// Whether there is anything to do next. Without it, the words get its room.
     var hasActions = true
+    /// The text size from which the words scroll. Smaller for a scene with many of them.
+    var scrollsFrom = DynamicTypeSize.accessibility1
     /// Whether the light gives way under a finger.
     var feelsTouch = true
     var stageTouch: ((CGPoint?, StageMetrics) -> Void)?
@@ -52,7 +56,7 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     private var isSideways: Bool { verticalSizeClass == .compact }
-    private var scrolls: Bool { isSideways || dynamicTypeSize.isAccessibilitySize }
+    private var scrolls: Bool { isSideways || dynamicTypeSize >= scrollsFrom }
 
     var body: some View {
         let layout = isSideways ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
@@ -69,6 +73,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
             // The second tap of a double tap belongs to the scene before.
             try? await Task.sleep(for: .seconds(0.4))
             isReady = true
+            try? await Task.sleep(for: .seconds(1.2))
+            hasArrived = true
         }
     }
 
@@ -112,6 +118,8 @@ struct OnboardingPage<Overlay: View, Words: View, Actions: View>: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                // Shows that there is more when none of it is cut in half.
+                .scrollIndicatorsFlash(trigger: hasArrived)
                 // No taller than the words, so the light gets the room left over.
                 .frame(maxHeight: isSideways ? nil : wordsHeight)
             } else {

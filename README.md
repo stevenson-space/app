@@ -99,8 +99,9 @@ goes on to the next stage, or from the last one to the app.
    put another one on it.
 8. **Siri** — a voice of light goes round five App Shortcut phrases with the app's
    own answers. Asked for the student ID, it becomes the barcode.
-9. **Notifications** — a bell swings and rings as one drops in, over a choice of
-   two kinds, each with the time it comes at. The example is one the choice would
+9. **Notifications** — a bell swings and rings as one drops in, over the same
+   choices as in Settings: how long before a class ends, and what time the night
+   before and the morning of a special day. The example is one the choice would
    send. Tap the bell to ring it again.
 10. **The grid** — those four at once, a tile each. A tile shows its scene again,
    which then leads back to the grid.

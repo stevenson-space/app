@@ -4,12 +4,37 @@ import SwiftUI
 /// The alerts: a bell of light that swings and rings as one drops in, and the
 /// one question onboarding asks on the system's behalf.
 struct AlertsScene: View {
+    /// What there is to be reminded of, as in Settings.
+    private enum Kind: CaseIterable {
+        case classEnd, nightBefore, morningOf
+
+        var title: String {
+            switch self {
+            case .classEnd: "Class ending"
+            case .nightBefore: "Night before a special day"
+            case .morningOf: "Morning of a special day"
+            }
+        }
+
+        var feature: WritableKeyPath<NotificationPrefs, Bool> {
+            switch self {
+            case .classEnd: \.blockEndEnabled
+            case .nightBefore: \.dayBeforeEnabled
+            case .morningOf: \.morningEnabled
+            }
+        }
+    }
+
+    private static let gold = Color(red: 1, green: 0.80, blue: 0.45)
+
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    @State private var beforeBell = true
-    @State private var nightBefore = true
+    @State private var picked: Set<Kind> = [.classEnd, .nightBefore]
+    /// The one touched last, which is the one to show an example of.
+    @State private var shown = Kind.classEnd
     /// Whether some were on already when the scene came up. The choices then
     /// show the settings as they are, and change them at once.
     @State private var alertsWereOn = false
@@ -18,7 +43,7 @@ struct AlertsScene: View {
     @State private var rungAt = Date.distantPast
 
     var body: some View {
-        OnboardingPage(height: 0.86) { metrics in
+        OnboardingPage(height: 0.86, scrollsFrom: .xLarge) { metrics in
             // Tapping the bell rings it again, once it has come to rest.
             Color.clear
                 .contentShape(.circle)
@@ -47,7 +72,7 @@ struct AlertsScene: View {
         } words: {
             VStack(spacing: 18) {
                 OnboardingWords(headline: "Notifications\nbefore the bell.",
-                                detail: "Get a reminder before class ends or when tomorrow’s schedule is different.")
+                                detail: "Get a reminder before class ends or when the schedule is different.")
                 if !model.notificationAuthDenied {
                     alertChoices
                         .arrives(after: 0.85)
@@ -65,8 +90,8 @@ struct AlertsScene: View {
                 } else {
                     Button("Turn on notifications", action: turnOnAlerts)
                         .buttonStyle(OnboardingPrimaryButtonStyle())
-                        .disabled(isAsking || !(beforeBell || nightBefore))
-                        .opacity(beforeBell || nightBefore ? 1 : 0.4)
+                        .disabled(isAsking || picked.isEmpty)
+                        .opacity(picked.isEmpty ? 0.4 : 1)
                     Button("Not now") { flow.goOn() }
                         .buttonStyle(OnboardingQuietButtonStyle())
                         .disabled(isAsking)
@@ -74,7 +99,7 @@ struct AlertsScene: View {
             }
             .arrives(after: 0.5)
         }
-        .onAppear { alertsWereOn = model.prefs.blockEndEnabled || model.prefs.dayBeforeEnabled }
+        .onAppear { alertsWereOn = model.prefs.anyEnabled }
         .task { await model.refreshNotificationAuthorization() }
         .task {
             try? await Task.sleep(for: .seconds(1.25))
@@ -95,85 +120,116 @@ struct AlertsScene: View {
 
     // MARK: - Turning them on
 
-    /// What there is to be reminded of, each with when it comes: at the times
-    /// the student has set, if they have been here before.
+    /// What there is to be reminded of, each with when it comes.
     private var alertChoices: some View {
         VStack(spacing: 6) {
-            alertButton("Class ending", timing: bellTiming, feature: \.blockEndEnabled, choice: $beforeBell)
-            alertButton("Schedule changes", timing: "\(nightTime) the night before", feature: \.dayBeforeEnabled, choice: $nightBefore)
+            ForEach(Kind.allCases, id: \.self) { alertRow($0) }
         }
         .padding(.horizontal, 24)
-    }
-
-    private var bellTiming: String {
-        switch model.prefs.blockEndLeadMinutes {
-        case 0: "At the bell"
-        case 1: "1 minute before the bell"
-        case let minutes: "\(minutes) minutes before the bell"
-        }
-    }
-
-    private var nightTime: String {
-        // On the hour, as it is said: 8 PM.
-        model.today.date(at: model.prefs.dayBeforeTime)
-            .map { TimeDisplay.time($0, model.config.timeFormat).replacing(":00 ", with: " ") } ?? ""
+        .onChange(of: model.prefs.blockEndLeadMinutes) { shown = .classEnd }
+        .onChange(of: model.prefs.dayBeforeTime) { shown = .nightBefore }
+        .onChange(of: model.prefs.morningTime) { shown = .morningOf }
     }
 
     /// Whether a kind of notification is picked, or already on.
-    private func isOn(_ feature: WritableKeyPath<NotificationPrefs, Bool>, _ choice: Bool) -> Bool {
-        alertsWereOn ? model.prefs[keyPath: feature] : choice
+    private func isOn(_ kind: Kind) -> Bool {
+        alertsWereOn ? model.prefs[keyPath: kind.feature] : picked.contains(kind)
+    }
+
+    private func toggle(_ kind: Kind) {
+        let turnsOn = !isOn(kind)
+        if turnsOn { shown = kind }
+        if alertsWereOn {
+            model.setNotificationFeatureEnabled(kind.feature, turnsOn)
+        } else if turnsOn {
+            picked.insert(kind)
+        } else {
+            picked.remove(kind)
+        }
+        flow.feel.tick()
     }
 
     /// Dark whether it is on or off, so that only the button below is filled.
-    private func alertButton(_ title: String, timing: String, feature: WritableKeyPath<NotificationPrefs, Bool>,
-                             choice: Binding<Bool>) -> some View {
-        let isOn = isOn(feature, choice.wrappedValue)
-        return Button {
-            if alertsWereOn {
-                model.setNotificationFeatureEnabled(feature, !isOn)
-            } else {
-                choice.wrappedValue.toggle()
-            }
-            flow.feel.tick()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(isOn ? Color(red: 1, green: 0.80, blue: 0.45) : .white.opacity(0.6))
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text(title).fontWeight(.semibold)
-                        Spacer(minLength: 0)
-                        Text(timing).foregroundStyle(.white.opacity(0.75))
-                    }
-                    .lineLimit(1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).fontWeight(.semibold)
-                        Text(timing).foregroundStyle(.white.opacity(0.75))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+    private func alertRow(_ kind: Kind) -> some View {
+        let isOn = isOn(kind)
+        return ViewThatFits(in: .horizontal) {
+            // Smaller before it takes a second line.
+            ForEach([Font.subheadline, .footnote], id: \.self) { font in
+                HStack(spacing: 8) {
+                    alertButton(kind, isOn: isOn, font: font).lineLimit(1)
+                    timing(of: kind, isOn: isOn)
                 }
             }
-            .font(.footnote)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            VStack(alignment: .leading, spacing: 0) {
+                alertButton(kind, isOn: isOn)
+                timing(of: kind, isOn: isOn)
+                    .padding(.leading, 28)
+                    .padding(.bottom, 8)
+            }
         }
-        .buttonStyle(OnboardingChoiceStyle())
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
+        .overlay {
+            if contrast == .increased {
+                RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.7))
+            }
+        }
+        // VoiceOver doesn’t say what a time is for, so each is kept with its row’s name.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(kind.title)
+    }
+
+    private func alertButton(_ kind: Kind, isOn: Bool, font: Font = .subheadline) -> some View {
+        Button { toggle(kind) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isOn ? Self.gold : .white.opacity(0.6))
+                    .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                Text(kind.title)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+            }
+            .font(font)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// When it comes, to change once it is on.
+    private func timing(of kind: Kind, isOn: Bool) -> some View {
+        Group {
+            switch kind {
+            case .classEnd: leadMenu
+            case .nightBefore: AlertTimePicker(time: model.alertTime(\.dayBeforeTime))
+            case .morningOf: AlertTimePicker(time: model.alertTime(\.morningTime))
+            }
+        }
+        .tint(Self.gold)
+        .disabled(!isOn)
+        .opacity(isOn ? 1 : 0.4)
+    }
+
+    private var leadMenu: some View {
+        Picker("How early", selection: model.blockEndLead) {
+            ForEach(NotificationSettingsView.leadMinutes, id: \.self) { minutes in
+                Text(NotificationSettingsView.leadLabel(minutes)).tag(minutes)
+            }
+        }
+        .pickerStyle(.menu)
+        .tint(.white)
     }
 
     private func turnOnAlerts() {
         isAsking = true
         Task {
-            var features: [WritableKeyPath<NotificationPrefs, Bool>] = []
-            if beforeBell { features.append(\.blockEndEnabled) }
-            if nightBefore { features.append(\.dayBeforeEnabled) }
             // Whatever the answer to the system's own question, that was the
             // last one here.
-            _ = await model.enableNotificationFeatures(features)
+            _ = await model.enableNotificationFeatures(picked.map(\.feature))
             // The student may have gone back, or left, while it was up.
             if flow.scene == .alerts { flow.goOn() }
             isAsking = false
@@ -182,16 +238,15 @@ struct AlertsScene: View {
 
     // MARK: - The alert
 
-    /// One the choices below would send, worded by the real planner: the end of
-    /// a class, or a change of schedule if that is all there is to hear about.
+    /// One the choices below would send, worded by the real planner.
     private var example: PlannedNotification? {
-        if model.notificationAuthDenied || isOn(\.blockEndEnabled, beforeBell) {
-            return SampleClass(in: model)?.alert
-        }
-        guard isOn(\.dayBeforeEnabled, nightBefore) else { return nil }
+        let kind = model.notificationAuthDenied ? .classEnd : isOn(shown) ? shown : Kind.allCases.first(where: isOn)
+        guard let kind else { return nil }
+        guard kind != .classEnd else { return SampleClass(in: model)?.alert }
+        var prefs = NotificationPrefs()
+        prefs[keyPath: kind.feature] = true
         return NotificationPlanner.plan(days: [model.notificationPreviewDay(running: .lateArrival)],
-                                        prefs: NotificationPrefs(dayBeforeEnabled: true, dayBeforeTime: model.prefs.dayBeforeTime),
-                                        now: .distantPast, timeFormat: model.config.timeFormat).first
+                                        prefs: prefs, now: .distantPast, timeFormat: model.config.timeFormat).first
     }
 
     private func banner(_ alert: PlannedNotification, unit: CGFloat) -> some View {
