@@ -907,6 +907,11 @@ static float3 wallpaper(float2 at, float2 q, float slide, float3 one, float3 oth
     return hue * inside * pow(folds, 2.4) * 1.05 * mix(ramp(-.40, .10, q.y), ramp(.40, -.10, q.y), slide);
 }
 
+/// The Dynamic Island on a turned phone: how far a place on the glass is outside it.
+static float island(float2 at) {
+    return beyond(at - float2(0., .315), float2(.094, .024), .024);
+}
+
 /// Thin cores, shockwaves, beams and haze for one formation.
 static float3 glow(int form, float2 q, constant Uniforms &u) {
     float t = u.view.z, r = length(q);
@@ -968,7 +973,14 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
             float3 c = float3(.03, .34, .17) * .12 * exp(-length(q * float2(1.4, 1.)) * 3.6) * haze;
             // The motes turn with the camera as well, which shows at the far edge.
             Side a = side(u.phone.x, u.phone.y, u.phone.w + u.camera.x);
-            c += mix(1., 1.6, a.turn) * wallpaper(onGlass(q, a), q, u.phone.x, float3(.02, .34, .20), float3(.03, .22, .36), t);
+            float2 at = onGlass(q, a);
+            float cutout = island(at - float2(0., .45 * u.phone.x)), shown = ramp(.4, 1., a.turn);
+            c += mix(1., 1.6, a.turn) * wallpaper(at, q, u.phone.x, float3(.02, .34, .20), float3(.03, .22, .36), t)
+               * mix(1., ramp(-.003, .003, cutout), shown);
+            // The glass round it is always lit, or it would be lost where the curtains are dark.
+            float glass = ramp(0., -.05, beyond(at - float2(0., mix(-.215, .235, u.phone.x)), float2(.300, .60), .095));
+            c += (float3(.05, .30, .27) * ramp(-.003, .003, cutout) * exp(-max(cutout, 0.) / .07)
+               + float3(.35, .80, .68) * .30 * gauss(cutout, .0028)) * glass * shown;
             c += flank(q, a, u);
             float narrow = cos(a.turn * (M_PI_F / 2. - sideAngle - u.phone.w));
             float fill = mix(.30, .22 + .28 * u.phone.z, a.turn);
