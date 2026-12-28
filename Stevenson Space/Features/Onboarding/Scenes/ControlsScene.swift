@@ -33,6 +33,15 @@ struct ControlsScene: View {
     /// The one that is on the Action button.
     @State private var chosen = Control.studentID
     @State private var isTouched = false
+    /// Whether a finger has moved the row on the Action button.
+    @State private var isSwiped = false
+    /// How many controls along a finger is holding that row.
+    @State private var pull = 0.0
+    /// Goes back to false however a swipe ends, even if the system cuts it off.
+    @GestureState private var isSwiping = false
+
+    /// How far apart the controls stand in the row, in stage units.
+    private static let gap = 0.15
 
     private var place: ControlsPlace {
         switch screen {
@@ -56,6 +65,8 @@ struct ControlsScene: View {
                 }
             }
             .foregroundStyle(.white)
+            .contentShape(.rect)
+            .gesture(rowSwipe(unit: metrics.unit), isEnabled: screen == .actionButton)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Example \(screen.rawValue)")
             .accessibilityValue(description)
@@ -84,6 +95,13 @@ struct ControlsScene: View {
                 .arrives(after: 0.5)
         }
         .onChange(of: place, initial: true) { flow.stage.move(to: place) }
+        .onChange(of: Int(row.rounded())) {
+            if isSwiped { flow.feel.tick() }
+        }
+        .onChange(of: isSwiping) {
+            // One that ended by itself has settled already.
+            if !isSwiping { settle(on: chosen) }
+        }
         .task(id: screen) { await play() }
     }
 
@@ -111,11 +129,8 @@ struct ControlsScene: View {
         let opacity = switch screen {
         case .controlCenter: 1.0
         case .lockScreen: control == .lunch ? 0.0 : 1.0
-        case .actionButton: control == chosen ? 1.0 : 0.4
+        case .actionButton: 1 - 0.6 * min(abs(Double(control.rawValue) - row), 1)
         }
-        // On the Action button they stand in a row, as in Settings, and the row
-        // moves to put another one on it.
-        let gap = 0.15
         return HStack(spacing: unit * 0.012) {
             Image(systemName: control.symbol)
                 .font(.system(size: unit * 0.044, weight: .medium))
@@ -132,13 +147,49 @@ struct ControlsScene: View {
         }
         .modifier(Landing(hasLanded: landed > control.rawValue, height: unit * 0.2))
         .opacity(opacity)
-        .offset(x: -unit * gap * CGFloat(chosen.rawValue))
+        // On the Action button they stand in a row, as in Settings, and the row
+        // moves to put another one on it.
+        .offset(x: -unit * Self.gap * row)
         .animation(reduceMotion ? nil : .snappy(duration: 0.45), value: chosen)
         .fadesInPlace(on: chosen)
         .fadesInPlace(on: place)
         // The button stands a little proud of the phone, which puts its face to
         // the left of where its light is.
-        .position(metrics.point(CGFloat(rim.x) + turn * (gap * CGFloat(control.rawValue) - 0.008), CGFloat(rim.y)))
+        .position(metrics.point(CGFloat(rim.x) + turn * (Self.gap * CGFloat(control.rawValue) - 0.008), CGFloat(rim.y)))
+    }
+
+    /// Which control is on the Action button, or between which two a finger holds
+    /// the row.
+    private var row: Double { Double(chosen.rawValue) + pull }
+
+    /// Moves the row with the finger, one control at a time.
+    private func rowSwipe(unit: CGFloat) -> some Gesture {
+        let step = unit * Self.gap
+        // None before the first control or after the last.
+        let reach = (chosen == Control.allCases.first ? 0.0 : -1)...(chosen == Control.allCases.last ? 0.0 : 1)
+        return DragGesture()
+            .updating($isSwiping) { _, isSwiping, _ in isSwiping = true }
+            .onChanged { value in
+                isSwiped = true
+                // With Reduce Motion the row stays put until the finger lets go.
+                guard !reduceMotion else { return }
+                let moved = -value.translation.width / step
+                let held = min(max(moved, reach.lowerBound), reach.upperBound)
+                // It gives a little past the next one.
+                pull = held + min(max((moved - held) * 0.1, -0.3), 0.3)
+            }
+            .onEnded { value in
+                let predicted = (-value.predictedEndTranslation.width / step).rounded()
+                let next = chosen.rawValue + Int(min(max(predicted, reach.lowerBound), reach.upperBound))
+                settle(on: Control(rawValue: next) ?? chosen)
+            }
+    }
+
+    private func settle(on control: Control) {
+        withAnimation(.snappy(duration: 0.45)) {
+            chosen = control
+            pull = 0
+        }
     }
 
     // MARK: - The phone
@@ -221,6 +272,8 @@ struct ControlsScene: View {
         withAnimation(.easeOut(duration: 0.25)) {
             screen = next
             chosen = .studentID
+            pull = 0
+            isSwiped = false
             landed = Control.allCases.count
         }
     }
@@ -246,7 +299,7 @@ struct ControlsScene: View {
                 flow.feel.arrive(note: 3 + index)
             }
         case .actionButton:
-            guard await pause(1.3) else { return }
+            guard await pause(1.3), !isSwiped else { return }
             flow.feel.press()
             flow.stage.press(true)
             let button = place.rims[0]
@@ -254,9 +307,9 @@ struct ControlsScene: View {
             guard await pause(0.45) else { return }
             flow.stage.press(false)
             flow.feel.arrive(note: 5)
-            // Then through the others, and back.
+            // Then through the others, and back, until a finger takes over.
             for control in [Control.schedule, .lunch, .studentID] {
-                guard await pause(1.3) else { return }
+                guard await pause(1.3), !isSwiped else { return }
                 chosen = control
                 flow.feel.tick()
             }

@@ -95,7 +95,8 @@ and Explore.
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they
    land in Control Center, travel to the Lock Screen's corners, then the phone
-   turns to show its side, where they take turns on the Action button.
+   turns to show its side, where they take turns on the Action button. Swipe to
+   put another one on it.
 8. **Siri** — a voice of light goes round five App Shortcut phrases with the app's
    own answers. Asked for the student ID, it becomes the barcode.
 9. **Notifications** — a bell swings and rings as one drops in, over a choice of
