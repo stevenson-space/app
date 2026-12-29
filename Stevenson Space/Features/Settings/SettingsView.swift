@@ -4,7 +4,12 @@ import UserJot
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(Self.skipNoticeKey) private var skipFeedbackPrivacyNotice = false
     @State private var showingFeedback = false
+    @State private var showingFeedbackPrivacyNotice = false
+    @State private var openFeedbackAfterNotice = false
+
+    private static let skipNoticeKey = "skipFeedbackPrivacyNotice"
 
     var body: some View {
         NavigationStack {
@@ -22,21 +27,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
         }
         .sheet(isPresented: $showingFeedback) {
-            NavigationStack {
-                UserJotFeedbackView()
-                    .navigationTitle("Feedback Board")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close", systemImage: "xmark") { showingFeedback = false }
-                        }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Link(destination: URL(string: "https://shs-space-ios.userjot.com/feedback")!) {
-                                Label("Open in Browser", systemImage: "safari")
-                            }
-                        }
-                    }
-            }
+            FeedbackSheet()
         }
     }
 
@@ -135,12 +126,27 @@ struct SettingsView: View {
 
     private var feedbackSection: some View {
         Section {
-            Button("Feedback Board", systemImage: "bubble.left.and.bubble.right") {
-                openFeedback()
+            Button("Questions & Feedback", systemImage: "bubble.left.and.bubble.right") {
+                if skipFeedbackPrivacyNotice {
+                    openFeedback()
+                } else {
+                    showingFeedbackPrivacyNotice = true
+                }
             }
-            .accessibilityHint("Opens the public iOS app board on UserJot to browse, vote, and post")
-        } footer: {
-            Text("Report app bugs, request features, and vote on ideas. Posts are public. Leave out your student ID, schedule, and other personal details.")
+            .popover(isPresented: $showingFeedbackPrivacyNotice) {
+                FeedbackPrivacyPopover { skipNotice in
+                    skipFeedbackPrivacyNotice = skipNotice
+                    openFeedbackAfterNotice = true
+                    showingFeedbackPrivacyNotice = false
+                }
+                .presentationCompactAdaptation(.popover)
+                .onDisappear {
+                    if openFeedbackAfterNotice {
+                        openFeedbackAfterNotice = false
+                        openFeedback()
+                    }
+                }
+            }
         }
     }
 
@@ -195,6 +201,88 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .accessibilityHint("Opens in your browser")
+    }
+}
+
+private struct FeedbackPrivacyPopover: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var skipNotice = false
+
+    let onContinue: (Bool) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .frame(idealWidth: 310)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Keep personal information private")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Posts and comments are public. Leave out your student ID, class schedule, and other personal information, including in screenshots.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Don’t Show Again", isOn: $skipNotice)
+                .font(.subheadline)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    cancelButton()
+                    Spacer()
+                    continueButton()
+                }
+                VStack(spacing: 10) {
+                    continueButton(fullWidth: true)
+                    cancelButton(fullWidth: true)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .controlSize(.large)
+        }
+        .padding(20)
+    }
+
+    private func cancelButton(fullWidth: Bool = false) -> some View {
+        Button(role: .cancel) { dismiss() } label: {
+            Text("Cancel").frame(maxWidth: fullWidth ? .infinity : nil)
+        }
+        .buttonStyle(.bordered)
+        .keyboardShortcut(.cancelAction)
+    }
+
+    private func continueButton(fullWidth: Bool = false) -> some View {
+        Button { onContinue(skipNotice) } label: {
+            Text("Continue").frame(maxWidth: fullWidth ? .infinity : nil)
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
+    }
+}
+
+private struct FeedbackSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            UserJotFeedbackView()
+                .navigationTitle("Questions & Feedback")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", systemImage: "xmark") { dismiss() }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Link(destination: URL(string: "https://shs-space-ios.userjot.com/feedback")!) {
+                            Label("Open in Browser", systemImage: "safari")
+                        }
+                    }
+                }
+        }
     }
 }
 
