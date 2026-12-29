@@ -125,14 +125,18 @@ struct SettingsView: View {
 
     // MARK: - Feedback
 
-    // Setup fetches the board address. Run it once, only on the first request for feedback.
+    // Setup fetches the board address. Run it once, only when the board opens.
     private static let configureFeedback: Void = UserJot.setup(projectId: "cmxz2e0e7003h0ko7zr3p8krt")
+
+    private func openFeedback() {
+        _ = Self.configureFeedback
+        showingFeedback = true
+    }
 
     private var feedbackSection: some View {
         Section {
             Button("Feedback Board", systemImage: "bubble.left.and.bubble.right") {
-                _ = Self.configureFeedback
-                showingFeedback = true
+                openFeedback()
             }
             .accessibilityHint("Opens the public iOS app board on UserJot to browse, vote, and post")
         } footer: {
