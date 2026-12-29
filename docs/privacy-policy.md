@@ -132,7 +132,7 @@ usage data until the related bugs are resolved. See
 
 ## Public feedback
 
-The app first contacts UserJot when you tap **Settings → Feedback Board**.
+The app first contacts UserJot when you open the board from **Settings → Questions & Feedback**.
 UserJot’s Swift SDK opens the [public app feedback board](https://shs-space-ios.userjot.com/feedback)
 inside the app. UserJot receives your IP address, device type (iPhone or iPad),
 operating system version, app version, and SDK version. The app does not
