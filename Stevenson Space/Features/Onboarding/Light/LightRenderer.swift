@@ -40,9 +40,16 @@ final class LightRenderer: NSObject, MTKViewDelegate {
         self.blank = blank
         super.init()
         stage.sampleGlyph = { [weak self] in await self?.prepare($0) }
-        if motion.isDeviceMotionAvailable {
+    }
+
+    func setTiltEnabled(_ enabled: Bool) {
+        guard enabled != motion.isDeviceMotionActive else { return }
+        if enabled {
+            guard motion.isDeviceMotionAvailable else { return }
             motion.deviceMotionUpdateInterval = 1 / 60
             motion.startDeviceMotionUpdates()
+        } else {
+            motion.stopDeviceMotionUpdates()
         }
     }
 

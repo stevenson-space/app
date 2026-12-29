@@ -54,7 +54,6 @@ struct OnboardingView: View {
         .onTapGesture { ring() }
         .environment(flow)
         .environment(\.colorScheme, .dark)
-        .onChange(of: reduceMotion, initial: true) { flow.stage.isCalm = reduceMotion }
         .task { await flow.feel.prepare() }
         .onChange(of: isLit) {
             opening = Task { await countDown() }

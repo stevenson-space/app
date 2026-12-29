@@ -32,11 +32,15 @@ struct LightView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: MetalView, context: Context) {
+        let reduceMotion = context.environment.accessibilityReduceMotion
+        if stage.isCalm != reduceMotion { stage.isCalm = reduceMotion }
+        context.coordinator?.setTiltEnabled(isRunning && !reduceMotion)
         view.isPaused = !isRunning
     }
 
     static func dismantleUIView(_ view: MetalView, coordinator: LightRenderer?) {
         view.isPaused = true
+        coordinator?.setTiltEnabled(false)
         view.delegate = nil
     }
 
