@@ -507,13 +507,18 @@ struct ClassesScene: View {
         if !flow.isLeaving { settle(slots) }
     }
 
-    /// What was typed, spelled as the school does if it is one of its courses.
+    /// Only apply catalog spelling to new input. Guided Setup also saves
+    /// when leaving a period or editing just its room.
     private var typedName: String? {
-        name.nilIfBlank.map { CourseCatalog.course(named: $0) ?? $0 }
+        guard let typed = name.nilIfBlank else { return nil }
+        if let period, let saved = model.config.customization(for: .period(period))?.name,
+           typed == saved.nilIfBlank { return saved }
+        return CourseCatalog.course(named: typed) ?? typed
     }
 
     private func save() {
         guard let period else { return }
+        let typedName = typedName
         // A free period keeps the class it had, for when it is one again.
         guard typedName != nil || !model.config.freePeriods.contains(period) else { return }
         let key = PeriodID.period(period).storageKey
