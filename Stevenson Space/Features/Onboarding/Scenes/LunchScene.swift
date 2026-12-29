@@ -21,8 +21,17 @@ struct LunchScene: View {
 
     var body: some View {
         let placement = placement
-        OnboardingPage(height: 0.56) { metrics in
+        // Tall enough for the header to clear the chosen planet on a short screen.
+        OnboardingPage(height: 0.62) { metrics in
             worlds(placement, metrics: metrics)
+                .overlay(alignment: .top) {
+                    // What this is about, for eyes that go to the planets first.
+                    Text("Lunch")
+                        .font(.title2.weight(.light))
+                        .foregroundStyle(.white)
+                        // The headline below is what VoiceOver starts from.
+                        .accessibilityHidden(true)
+                }
                 .arrives(after: 0.55)
         } words: {
             VStack(spacing: 16) {
