@@ -172,7 +172,8 @@ final class OnboardingFeel {
         player.play(atTime: player.deviceCurrentTime + delay)
     }
 
-    private func chime(_ index: Int) {
+    /// A note by itself, with nothing to feel.
+    func chime(_ index: Int) {
         guard notes.indices.contains(index) else { return }
         notes[index].currentTime = 0
         notes[index].play()

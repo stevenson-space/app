@@ -297,7 +297,7 @@ struct ControlsScene: View {
         case .lockScreen:
             for index in 0..<2 {
                 guard await pause(index == 0 ? 0.5 : 0.3) else { return }
-                flow.feel.arrive(note: 3 + index)
+                flow.feel.chime(3 + index)
             }
         case .actionButton:
             guard await pause(1.3), !isSwiped else { return }
