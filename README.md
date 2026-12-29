@@ -90,7 +90,7 @@ goes on to the next stage, or from the last one to the app.
    (`CourseCatalog` in ScheduleKit, which knows "apush" and "calc bc"), or keep
    what was typed. The light forms the class's emoji. Rooms are optional, and any
    period can be free, skipped or gone back to. **Next** on the keyboard goes on
-   to the next period and stays up.
+   to the next period and stays up; a swipe down puts it away.
 6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
    then it turns into the Lock Screen.
 7. **Controls** — where the three controls can go, on a phone of light again: they

@@ -104,6 +104,11 @@ struct ClassesScene: View {
                 .arrives(after: isReady ? 0.05 : 0.5)
             }
         }
+        // The gaps between things can be swiped too.
+        .contentShape(.rect)
+        .gesture(SwipeDown(isEnabled: focus != nil) { focus = nil })
+        // Where the words scroll, a swipe scrolls them, and takes the keyboard once it reaches it.
+        .scrollDismissesKeyboard(.interactively)
         .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: isSearching)
         .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: focus == nil)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isLit)
@@ -531,6 +536,40 @@ struct ClassesScene: View {
             // A free period that gets a name is a class again.
             if isNamed { config.freePeriods.remove(period) }
             config.customizations[key] = details.isEmpty ? nil : details
+        }
+    }
+}
+
+/// A swipe down to put the keyboard away, as a scroll view has. The page has to
+/// fit what the keyboard leaves of the screen, so it can't be one. It takes the
+/// touch from the match or button it starts on, and leaves other drags alone.
+private struct SwipeDown: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    let action: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        pan.isEnabled = isEnabled
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        pan.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        if pan.state == .began { action() }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return velocity.y > abs(velocity.x)
         }
     }
 }
