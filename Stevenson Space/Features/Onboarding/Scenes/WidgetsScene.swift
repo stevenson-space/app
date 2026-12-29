@@ -24,16 +24,19 @@ struct WidgetsScene: View {
     var body: some View {
         OnboardingPage(height: 0.86) { metrics in
             if let sample = SampleClass(in: model) {
-                ZStack {
-                    switch screen {
-                    case .home: homeScreen(sample, metrics: metrics).transition(.opacity)
-                    case .lock: lockScreen(sample, metrics: metrics).transition(.opacity)
+                TimelineView(.periodic(from: start, by: 1)) { context in
+                    let remaining = max(sample.remaining - context.date.timeIntervalSince(start), 0)
+                    ZStack {
+                        switch screen {
+                        case .home: homeScreen(sample, remaining: remaining, metrics: metrics).transition(.opacity)
+                        case .lock: lockScreen(sample, remaining: remaining, metrics: metrics).transition(.opacity)
+                        }
                     }
+                    .foregroundStyle(.white)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Example \(screen.rawValue)")
+                    .accessibilityValue(description(sample, remaining: remaining))
                 }
-                .foregroundStyle(.white)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Example \(screen.rawValue)")
-                .accessibilityValue(description(sample))
             }
         } words: {
             VStack(spacing: 18) {
@@ -96,11 +99,11 @@ struct WidgetsScene: View {
 
     // MARK: - The Home Screen
 
-    private func homeScreen(_ sample: SampleClass, metrics: StageMetrics) -> some View {
+    private func homeScreen(_ sample: SampleClass, remaining: TimeInterval, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
         return ZStack {
             PhoneApps(metrics: metrics)
-            countdownWidget(sample, unit: unit)
+            countdownWidget(sample, remaining: remaining, unit: unit)
                 .modifier(Landing(hasLanded: landed > 0, height: unit * 0.2))
                 .position(metrics.point(-0.135, 0.20))
             lunchWidget(unit: unit)
@@ -110,12 +113,12 @@ struct WidgetsScene: View {
     }
 
     /// Laid out and worded as the small School Schedule widget is.
-    private func countdownWidget(_ sample: SampleClass, unit: CGFloat) -> some View {
+    private func countdownWidget(_ sample: SampleClass, remaining: TimeInterval, unit: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: unit * 0.006) {
             Text("Period ends in")
                 .font(.system(size: unit * 0.0205, weight: .semibold))
                 .foregroundStyle(ScheduleStyle.tint(for: .classPeriod))
-            countdown(sample)
+            countdown(remaining)
                 .font(.system(size: unit * 0.068, weight: .bold, design: .rounded))
             Text("\(ScheduleStyle.emoji(for: sample.block, config: model.config)) \(sample.block.displayName)")
                 .font(.system(size: unit * 0.027, weight: .semibold))
@@ -158,7 +161,7 @@ struct WidgetsScene: View {
 
     // MARK: - The Lock Screen
 
-    private func lockScreen(_ sample: SampleClass, metrics: StageMetrics) -> some View {
+    private func lockScreen(_ sample: SampleClass, remaining: TimeInterval, metrics: StageMetrics) -> some View {
         let unit = metrics.unit
         return ZStack {
             PhoneClock(time: sample.time, metrics: metrics)
@@ -167,7 +170,7 @@ struct WidgetsScene: View {
                 Text("Period ends in")
                     .font(.system(size: unit * 0.027))
                     .foregroundStyle(Color(red: 0.74, green: 0.82, blue: 1))
-                countdown(sample)
+                countdown(remaining)
                     .font(.system(size: unit * 0.058, weight: .bold))
                 Text(sample.block.displayName)
                     .font(.system(size: unit * 0.030, weight: .semibold))
@@ -182,7 +185,7 @@ struct WidgetsScene: View {
             VStack(spacing: 0) {
                 Text("ENDS IN")
                     .font(.system(size: unit * 0.020, weight: .semibold))
-                countdown(sample)
+                countdown(remaining)
                     .font(.system(size: unit * 0.040, weight: .semibold, design: .rounded))
             }
             .lineLimit(1)
@@ -197,17 +200,16 @@ struct WidgetsScene: View {
 
     // MARK: - What they say
 
-    private func countdown(_ sample: SampleClass) -> some View {
-        TimelineView(.periodic(from: start, by: 1)) { context in
-            Text(TimeDisplay.countdown(max(sample.remaining - context.date.timeIntervalSince(start), 0)))
-                .monospacedDigit()
-                .contentTransition(.numericText(countsDown: true))
-                .animation(.snappy, value: context.date)
-        }
+    private func countdown(_ remaining: TimeInterval) -> some View {
+        Text(TimeDisplay.countdown(remaining))
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+            .animation(.snappy, value: remaining)
     }
 
-    private func description(_ sample: SampleClass) -> String {
-        let schedule = "\(sample.block.displayName) ends in \(TimeDisplay.spokenDuration(sample.remaining))"
+    private func description(_ sample: SampleClass, remaining: TimeInterval) -> String {
+        let name = sample.block.displayName
+        let schedule = remaining < 1 ? "\(name) has ended" : "\(name) ends in \(TimeDisplay.spokenDuration(remaining))"
         return switch screen {
         case .home: "Two widgets. School Schedule: \(schedule). Lunch Menu: what’s for lunch."
         case .lock: "Two widgets under the clock. \(schedule)."

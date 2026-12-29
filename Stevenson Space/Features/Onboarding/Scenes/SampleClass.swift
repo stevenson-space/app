@@ -5,8 +5,9 @@ import ScheduleKit
 /// that show the app from outside it.
 struct SampleClass {
     let block: ResolvedBlock
-    /// The alert the app would send then, and when that is.
+    /// The alert at the student's chosen lead time.
     let alert: PlannedNotification
+    /// The demo clock needs time to count down even for an at-the-bell alert.
     let time: Date
 
     /// How long is left of the class at `time`.
@@ -18,11 +19,13 @@ struct SampleClass {
         let named = Set(model.config.customizations.compactMap { $0.value.name?.nilIfBlank })
         let classes = day.blocks.filter { $0.role == .classPeriod }
         guard let block = classes.first(where: { named.contains($0.displayName) }) ?? classes.dropFirst().first else { return nil }
-        let prefs = NotificationPrefs(blockEndEnabled: true, blockEndLeadMinutes: max(model.prefs.blockEndLeadMinutes, 1))
+        let prefs = NotificationPrefs(blockEndEnabled: true, blockEndLeadMinutes: model.prefs.blockEndLeadMinutes)
         let alerts = NotificationPlanner.plan(days: [day], prefs: prefs, now: .distantPast, timeFormat: model.config.timeFormat)
         for alert in alerts where alert.identifier.hasPrefix("end.") {
             if let time = alert.fireDate(), time >= block.start, time <= block.end {
-                (self.block, self.alert, self.time) = (block, alert, time)
+                self.block = block
+                self.alert = alert
+                self.time = min(time, block.end.addingTimeInterval(-60))
                 return
             }
         }
