@@ -64,8 +64,9 @@ public struct SplitAssignment: Codable, Equatable, Hashable, Sendable {
 
 public struct UserConfig: Equatable, Sendable {
     public static let periodRange = 1...8
-    /// The periods a lunch wave (and thus advisory) can occupy.
-    public static let advisoryPeriods = 4...6
+    public static let lunchPeriods = 4...6
+    /// Advisory is always paired with lunch.
+    public static let advisoryPeriods = lunchPeriods
 
     /// The single source of truth for the student's day: what each half of
     /// each numbered period holds. Sparse — a missing entry means a
@@ -189,8 +190,8 @@ public struct UserConfig: Equatable, Sendable {
     }
 
     /// The one entry point for changing a class's length. Retracting a claim
-    /// settles the vacated half sensibly: a leftover lunch expands to the
-    /// whole period (ready for the advisory toggle), a leftover free half
+    /// settles the vacated half sensibly: a leftover lunch in periods 4–6
+    /// expands to the whole period (ready for advisory), a leftover free half
     /// restores the neighbor's full class (or leaves a fully free period
     /// free). Extending displaces a phantom own-class leftover to free and
     /// retracts any onward claims the displaced class held.
@@ -198,21 +199,29 @@ public struct UserConfig: Equatable, Sendable {
         guard Self.periodRange.contains(anchor), classLength(anchor: anchor) != new else { return }
 
         let next = anchor + 1
+        let previous = anchor - 1
+        // Changing a neighboring class must not resize an older lunch.
+        // Check before giving up any half the class already occupies.
+        if let lunch, lunch.choice == .full, !Self.lunchPeriods.contains(lunch.basePeriod) {
+            if new == .extendsForward && lunch.basePeriod == next { return }
+            if new == .startsEarly && lunch.basePeriod == previous { return }
+        }
         if Self.periodRange.contains(next), plan(for: next).a == .classSlot(anchor: anchor) {
             setClassExtended(anchor: anchor, false)
             switch plan(for: next).b {
             case .free:
                 setPlan(.standardClass(next), for: next)
-            case .lunch:
+            case .lunch where Self.lunchPeriods.contains(next):
                 lunch = SplitAssignment(basePeriod: next, choice: .full)
+            case .lunch:
+                setSlot(period: next, half: .a, to: .free)
             default:
                 break
             }
         }
-        let previous = anchor - 1
         if Self.periodRange.contains(previous), plan(for: previous).b == .classSlot(anchor: anchor) {
             setClassStartsEarly(anchor: anchor, false)
-            if plan(for: previous).a == .lunch {
+            if Self.lunchPeriods.contains(previous), plan(for: previous).a == .lunch {
                 lunch = SplitAssignment(basePeriod: previous, choice: .full)
             }
         }

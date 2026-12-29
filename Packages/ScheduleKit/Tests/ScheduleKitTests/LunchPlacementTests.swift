@@ -4,7 +4,7 @@ import Foundation
 
 @Suite struct LunchPlacementTests {
     /// Every placement onboarding can offer on an untouched schedule.
-    private static let all: [LunchPlacement] = UserConfig.advisoryPeriods.flatMap { period in
+    private static let all: [LunchPlacement] = UserConfig.lunchPeriods.flatMap { period in
         [LunchPlacement(period: period)] + [HalfChoice.a, .b].flatMap { portion in
             LunchPlacement.OtherHalf.allCases.map {
                 LunchPlacement(period: period, portion: portion, otherHalf: $0)
@@ -109,11 +109,45 @@ import Foundation
         #expect(config.lunchPlacement == LunchPlacement(period: 5, portion: .b, otherHalf: .free))
     }
 
-    @Test func aPlacementOutsideTheLunchPeriodsOnlyClears() {
-        var config = config(LunchPlacement(period: 5))
-        config.setLunchPlacement(LunchPlacement(period: 2))
-        #expect(config.lunch == nil)
-        #expect(config == UserConfig())
+    @Test(arguments: UserConfig.periodRange, HalfChoice.allCases)
+    func onlyLunchPeriodsAcceptNewPlacements(period: Int, portion: HalfChoice) {
+        let original = config(LunchPlacement(period: 5, portion: .a, otherHalf: .advisory))
+        var updated = original
+        let placement = LunchPlacement(period: period, portion: portion)
+        updated.setLunchPlacement(placement)
+        if (4...6).contains(period) {
+            #expect(updated.lunchPlacement == placement)
+        } else {
+            #expect(updated == original)
+        }
+    }
+
+    @Test(arguments: [1, 2, 3, 7, 8], HalfChoice.allCases)
+    func olderLunchSurvivesUntilReplaced(period: Int, portion: HalfChoice) throws {
+        let saved = SplitAssignment(basePeriod: period, choice: portion)
+        let original = UserConfig(lunch: saved)
+        var restored = try JSONDecoder().decode(UserConfig.self, from: JSONEncoder().encode(original))
+        #expect(restored.lunch == saved)
+        #expect(restored.lunchPlacement == nil)
+        restored.setLunchPlacement(LunchPlacement(period: period, portion: .b))
+        #expect(restored == original)
+        restored.setLunchPlacement(LunchPlacement(period: 4))
+        #expect(restored.plan(for: period) == .standardClass(period))
+        #expect(restored.lunchPlacement == LunchPlacement(period: 4))
+    }
+
+    @Test func removingOrMovingAnOlderLunchKeepsTheClassInItsOtherHalf() {
+        var original = UserConfig()
+        original.setClassLength(anchor: 2, .extendsForward)
+        var saved = original
+        saved.lunch = SplitAssignment(basePeriod: 3, choice: .b)
+        var removed = saved
+        removed.setLunchPlacement(nil)
+        #expect(removed == original)
+        saved.setLunchPlacement(LunchPlacement(period: 6, portion: .a))
+        #expect(saved.plan(for: 3) == original.plan(for: 3))
+        #expect(saved.classLength(anchor: 2) == .extendsForward)
+        #expect(saved.lunchPlacement == LunchPlacement(period: 6, portion: .a))
     }
 
     @Test func classDetailsAndOtherPeriodsSurviveAMove() {

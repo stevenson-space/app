@@ -49,11 +49,12 @@ public struct LunchPlacement: Equatable, Hashable, Sendable {
 }
 
 extension UserConfig {
-    /// The placement the grid describes, or nil without a lunch. A leftover
+    /// A placement Guided Setup can edit. Older lunches outside the lunch
+    /// periods remain in `lunch` until explicitly moved or removed. A leftover
     /// half that still holds the period's own class reads as free, since a
     /// half period is only ever lunch, advisory, free, or part of a longer class.
     public var lunchPlacement: LunchPlacement? {
-        guard let lunch else { return nil }
+        guard let lunch, Self.lunchPeriods.contains(lunch.basePeriod) else { return nil }
         var placement = LunchPlacement(period: lunch.basePeriod, portion: lunch.choice)
         guard let remaining = placement.remainingHalf,
               let neighbor = placement.neighborPeriod else { return placement }
@@ -77,12 +78,13 @@ extension UserConfig {
         return cleared.neighborClassReachesEdge(of: placement)
     }
 
-    /// Moves lunch to `placement`, or removes it for nil. Lunch only sits in
-    /// periods 4–6; a placement anywhere else just clears the current one. A
+    /// Moves lunch to `placement`, or removes it for nil. Ignore unsupported
+    /// periods without disturbing the student's saved schedule. A
     /// neighbouring class that isn't there to run long leaves its half free.
     public mutating func setLunchPlacement(_ placement: LunchPlacement?) {
+        guard let placement else { return clearLunchPeriod() }
+        guard Self.lunchPeriods.contains(placement.period) else { return }
         clearLunchPeriod()
-        guard let placement, Self.advisoryPeriods.contains(placement.period) else { return }
         let period = placement.period
         guard let remaining = placement.remainingHalf,
               let neighbor = placement.neighborPeriod else {
@@ -111,6 +113,12 @@ extension UserConfig {
     /// advisory, a free half, or a neighbour's claim on it along.
     private mutating func clearLunchPeriod() {
         guard let lunch else { return }
+        // An older lunch may share its period with an extended class
+        // that Guided Setup can't recreate. Keep that class intact.
+        guard Self.lunchPeriods.contains(lunch.basePeriod) else {
+            self.lunch = nil
+            return
+        }
         setPlan(.standardClass(lunch.basePeriod), for: lunch.basePeriod)
     }
 

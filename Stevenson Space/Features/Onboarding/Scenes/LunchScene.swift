@@ -82,7 +82,10 @@ struct LunchScene: View {
     }
 
     private func detail(_ placement: LunchPlacement?) -> String? {
-        guard let placement else { return nil }
+        guard let placement else {
+            guard let saved = model.config.lunch else { return nil }
+            return "Your lunch is saved in \(saved.displayName). Pick a new period or continue to keep it."
+        }
         guard let remaining = placement.remainingHalf else { return "The lunch menus are in the app too." }
         return otherHalfSummary(placement, halfName: "\(placement.period)\(remaining.rawValue)")
     }
@@ -93,7 +96,7 @@ struct LunchScene: View {
     /// matches `worlds` in OnboardingLight.metal.
     private func worlds(_ placement: LunchPlacement?, metrics: StageMetrics) -> some View {
         ZStack {
-            ForEach(Array(UserConfig.advisoryPeriods), id: \.self) { period in
+            ForEach(Array(UserConfig.lunchPeriods), id: \.self) { period in
                 let isChosen = placement?.period == period
                 let radius: CGFloat = isChosen ? 0.20 : (placement == nil ? 0.118 : 0.073)
                 Button {

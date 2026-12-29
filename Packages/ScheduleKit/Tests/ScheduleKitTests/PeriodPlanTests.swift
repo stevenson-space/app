@@ -270,10 +270,10 @@ import Foundation
 
     @Test func startingEarlyIntoAFullLunchShrinksLunchToTheFirstHalf() {
         var config = UserConfig()
-        config.lunch = SplitAssignment(basePeriod: 3, choice: .full)
-        config.setClassLength(anchor: 4, .startsEarly)
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)))
-        #expect(config.lunch == SplitAssignment(basePeriod: 3, choice: .a))
+        config.lunch = SplitAssignment(basePeriod: 4, choice: .full)
+        config.setClassLength(anchor: 5, .startsEarly)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 5)))
+        #expect(config.lunch == SplitAssignment(basePeriod: 4, choice: .a))
     }
 
     @Test func extendingNeverDisplacesAHalfLunchOrAdvisory() {
@@ -300,13 +300,29 @@ import Foundation
 
     @Test func retractingABackwardClassExpandsAdjacentHalfLunch() {
         var config = UserConfig()
-        config.lunch = SplitAssignment(basePeriod: 3, choice: .a)
-        config.setClassLength(anchor: 4, .startsEarly) // class = 3B + 4
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)))
+        config.lunch = SplitAssignment(basePeriod: 4, choice: .a)
+        config.setClassLength(anchor: 5, .startsEarly)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 5)))
 
+        config.setClassLength(anchor: 5, .standard)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .lunch))
+        #expect(config.lunch == SplitAssignment(basePeriod: 4, choice: .full))
+    }
+
+    @Test func changingClassLengthPreservesOlderLunchTimes() {
+        let full = UserConfig(lunch: SplitAssignment(basePeriod: 3, choice: .full))
+        var config = full
+        config.setClassLength(anchor: 4, .startsEarly)
+        config.setClassLength(anchor: 2, .extendsForward)
+        #expect(config == full)
+
+        config.setPlan(PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)), for: 3)
         config.setClassLength(anchor: 4, .standard)
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .lunch))
-        #expect(config.lunch == SplitAssignment(basePeriod: 3, choice: .full))
+        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .free))
+
+        config.setPlan(PeriodPlan(a: .classSlot(anchor: 2), b: .lunch), for: 3)
+        config.setClassLength(anchor: 2, .standard)
+        #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .lunch))
     }
 
     @Test func advisoryToggleSequencesKeepLunchIntact() {

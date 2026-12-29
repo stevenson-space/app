@@ -3,7 +3,7 @@ import ScheduleKit
 
 /// The schedule editor: the student's standard day as cards — exactly what
 /// Home shows — where tapping a card edits it. A 1½-period class is one card;
-/// the leftover half period is its own card you turn into lunch or free.
+/// the leftover half period is its own card.
 struct PeriodEditorListView: View {
     @Environment(AppModel.self) private var model
     @State private var editing: EditorTarget?
@@ -17,20 +17,27 @@ struct PeriodEditorListView: View {
         ScrollView {
             VStack(spacing: 8) {
                 ForEach(blocks) { block in
-                    Button {
-                        editing = EditorTarget(block: block)
-                    } label: {
-                        ScheduleCardRow(
-                            emoji: ScheduleStyle.emoji(for: block, config: config),
-                            title: block.displayName,
-                            subtitle: subtitle(for: block, pref: pref)
-                        ) {
+                    let target = EditorTarget(block: block)
+                    // Outside lunch periods, only the adjacent class's length
+                    // can change a leftover free half.
+                    let canEdit = block.role != .free || block.half == nil || UserConfig.lunchPeriods.contains(target.period)
+                    let card = ScheduleCardRow(
+                        emoji: ScheduleStyle.emoji(for: block, config: config),
+                        title: block.displayName,
+                        subtitle: subtitle(for: block, pref: pref)
+                    ) {
+                        if canEdit {
                             Image(systemName: "chevron.right")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .buttonStyle(.plain)
+                    if canEdit {
+                        Button { editing = target } label: { card }
+                            .buttonStyle(.plain)
+                    } else {
+                        card
+                    }
                 }
 
                 resetButton
@@ -141,13 +148,21 @@ struct BlockEditSheet: View {
     @FocusState private var nameFocused: Bool
 
     private var number: Int { target.period }
+    private var allowsLunch: Bool { UserConfig.lunchPeriods.contains(number) }
 
     var body: some View {
         NavigationStack {
             Form {
                 switch target {
                 case .half(let period, let half):
-                    halfContent(period: period, half: half)
+                    let slot = model.config.plan(for: period).slot(half)
+                    if !allowsLunch && (slot == .lunch || advisoryPairHalf != nil) {
+                        savedLunchSection
+                    } else {
+                        halfContent(period: period, half: half)
+                    }
+                case .fullPeriod where !allowsLunch && currentKind == .lunch:
+                    savedLunchSection
                 default:
                     kindSection
                     switch currentKind {
@@ -194,6 +209,20 @@ struct BlockEditSheet: View {
 
     // MARK: Whole-period cards: what is this period?
 
+    /// An older lunch is still part of the schedule, but can't be reassigned here.
+    private var savedLunchSection: some View {
+        Section {
+            Button("Remove Lunch") {
+                model.updateConfig { $0.setLunchPlacement(nil) }
+                dismiss()
+            }
+        } header: {
+            Text("Saved lunch")
+        } footer: {
+            Text("You can keep this lunch. To move it, choose Lunch in 4th, 5th, or 6th period.")
+        }
+    }
+
     private enum CardKind: Hashable { case classwork, lunch, free }
 
     /// Which half advisory occupies when this period is an advisory+lunch
@@ -218,7 +247,7 @@ struct BlockEditSheet: View {
             Picker("This period is", selection: Binding(
                 get: { currentKind },
                 set: { newValue in
-                    guard newValue != currentKind else { return }
+                    guard newValue != currentKind, newValue != .lunch || allowsLunch else { return }
                     saveText()
                     model.updateConfig { config in
                         switch newValue {
@@ -235,7 +264,7 @@ struct BlockEditSheet: View {
                     kindChanges += 1
                 })) {
                 Text("Class").tag(CardKind.classwork)
-                Text("Lunch").tag(CardKind.lunch)
+                if allowsLunch { Text("Lunch").tag(CardKind.lunch) }
                 Text("Free").tag(CardKind.free)
             }
             .pickerStyle(.segmented)
@@ -312,14 +341,13 @@ struct BlockEditSheet: View {
     }
 
     /// Extension is blocked by advisory, or by a lunch living exactly in the
-    /// claimed half. A full-period lunch doesn't block — it shrinks to its
-    /// other half to make way.
+    /// claimed half. Only a full lunch in periods 4–6 can shrink to make way.
     private func blocker(inPeriod period: Int, half: Half) -> HalfSlotAssignment? {
         guard UserConfig.periodRange.contains(period) else { return nil }
         let plan = model.config.plan(for: period)
         let slot = plan.slot(half)
         if slot == .advisory { return .advisory }
-        if slot == .lunch && plan != PeriodPlan(a: .lunch, b: .lunch) { return .lunch }
+        if slot == .lunch && (!UserConfig.lunchPeriods.contains(period) || !plan.isUniform) { return .lunch }
         return nil
     }
 
@@ -353,7 +381,10 @@ struct BlockEditSheet: View {
             } else if let backwardBlocker {
                 Text("Can't start in \(number - 1)B — it holds your \(backwardBlocker == .lunch ? "lunch" : "advisory").")
             } else if currentLength != .standard {
-                Text("The leftover half period shows as its own card — tap it to make it lunch or free.")
+                let neighbor = currentLength == .extendsForward ? number + 1 : number - 1
+                if UserConfig.lunchPeriods.contains(neighbor) {
+                    Text("The leftover half period shows as its own card — tap it to make it lunch or free.")
+                }
             }
         }
     }
@@ -380,7 +411,7 @@ struct BlockEditSheet: View {
             Picker("During \(period)\(half.rawValue)", selection: Binding(
                 get: { model.config.plan(for: period).slot(half) },
                 set: { newValue in
-                    guard newValue != current else { return }
+                    guard newValue != current, newValue != .lunch || allowsLunch else { return }
                     model.updateConfig { config in
                         if newValue == .lunch {
                             // Lunch takes the whole period when the other half
@@ -402,7 +433,7 @@ struct BlockEditSheet: View {
                         }
                     }
                 })) {
-                Text("Lunch").tag(HalfSlotAssignment.lunch)
+                if allowsLunch { Text("Lunch").tag(HalfSlotAssignment.lunch) }
                 Text("Free").tag(HalfSlotAssignment.free)
                 if current != .lunch && current != .free {
                     Text(fallbackLabel(for: current)).tag(current)
@@ -421,7 +452,7 @@ struct BlockEditSheet: View {
         // side. Hidden when the other half belongs to a class.
         let canPickHalf = (current == .lunch && (otherSlot == .advisory || otherSlot == .free))
             || (current == .advisory && otherSlot == .lunch)
-        if canPickHalf {
+        if allowsLunch && canPickHalf {
             Section {
                 Picker(current == .advisory ? "Advisory half" : "Lunch half", selection: Binding(
                     get: { half },
