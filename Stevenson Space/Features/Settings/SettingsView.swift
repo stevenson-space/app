@@ -11,6 +11,14 @@ struct SettingsView: View {
 
     private static let skipNoticeKey = "skipFeedbackPrivacyNotice"
 
+    #if DEBUG
+    static func resetPrivacyNoticeIfRequested() {
+        if ProcessInfo.processInfo.arguments.contains("--reset-feedback-privacy-notice") {
+            UserDefaults.standard.removeObject(forKey: skipNoticeKey)
+        }
+    }
+    #endif
+
     var body: some View {
         NavigationStack {
             Form {

@@ -13,6 +13,9 @@ struct StevensonSpaceApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        #if DEBUG
+        SettingsView.resetPrivacyNoticeIfRequested()
+        #endif
         let model = AppModel()
         _model = State(initialValue: model)
         AppDependencyManager.shared.add(dependency: model)
