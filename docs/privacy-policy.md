@@ -1,6 +1,6 @@
 # Stevenson Space Privacy Policy
 
-Last updated: December 22, 2026
+Last updated: December 29, 2026
 
 ## About this policy
 
@@ -132,11 +132,16 @@ usage data until the related bugs are resolved. See
 
 ## Public feedback
 
-The app first contacts UserJot when you open the board from **Settings → Questions & Feedback**.
-UserJot’s Swift SDK opens the [public app feedback board](https://shs-space-ios.userjot.com/feedback)
-inside the app. UserJot receives your IP address, device type (iPhone or iPad),
-operating system version, app version, and SDK version. The app does not
-send UserJot your student ID, schedule, preferences, or account information.
+The [public feedback board](https://shs-space-ios.userjot.com/feedback) is optional.
+The app first connects to UserJot when you open the board in Safari from
+**Settings → Questions & Feedback**. The app does not send UserJot your
+student ID, schedule, preferences, or account information.
+
+Even if you only browse, UserJot measures which pages you visit, how long
+you spend on them, what you tap, and how far you scroll. It also collects
+browser and device information. [UserJot’s privacy policy](https://userjot.com/privacy)
+explains how it uses your IP address to estimate your location and count
+visitors with an identifier that changes daily.
 
 You can post as a guest. Anyone can read your posts and comments and see
 images you attach. Please leave out student IDs, schedules, and other
