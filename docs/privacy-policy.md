@@ -133,9 +133,10 @@ usage data until the related bugs are resolved. See
 ## Public feedback
 
 The [public feedback board](https://shs-space-ios.userjot.com/feedback) is optional.
-The app first connects to UserJot when you open the board in Safari from
-**Settings → Questions & Feedback**. The app does not send UserJot your
-student ID, schedule, preferences, or account information.
+The app first connects to UserJot when you open the board in the app’s
+built-in Safari view from **Settings → Questions & Feedback**. The app does
+not send UserJot your student ID, schedule, preferences, or account
+information.
 
 Even if you only browse, UserJot measures which pages you visit, how long
 you spend on them, what you tap, and how far you scroll. It also collects
