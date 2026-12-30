@@ -1,11 +1,12 @@
+import SafariServices
 import SwiftUI
 import ScheduleKit
-import UserJot
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(SceneNavigation.self) private var navigation
+    @Environment(\.openURL) private var openURL
     @AppStorage(Self.skipNoticeKey) private var skipFeedbackPrivacyNotice = false
-    @State private var showingFeedback = false
     @State private var showingFeedbackPrivacyNotice = false
     @State private var openFeedbackAfterNotice = false
 
@@ -33,9 +34,6 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("Settings")
-        }
-        .sheet(isPresented: $showingFeedback) {
-            FeedbackSheet()
         }
     }
 
@@ -124,12 +122,13 @@ struct SettingsView: View {
 
     // MARK: - Feedback
 
-    // Setup fetches the board address. Run it once, only when the board opens.
-    private static let configureFeedback: Void = UserJot.setup(projectId: "cmxz2e0e7003h0ko7zr3p8krt")
-
     private func openFeedback() {
-        _ = Self.configureFeedback
-        showingFeedback = true
+        let url = URL(string: "https://shs-space-ios.userjot.com/feedback")!
+        guard let presenter = navigation.window?.rootViewController else {
+            openURL(url)
+            return
+        }
+        presenter.present(SFSafariViewController(url: url), animated: true)
     }
 
     private var feedbackSection: some View {
@@ -269,28 +268,6 @@ private struct FeedbackPrivacyPopover: View {
         }
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
-    }
-}
-
-private struct FeedbackSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            UserJotFeedbackView()
-                .navigationTitle("Questions & Feedback")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Link(destination: URL(string: "https://shs-space-ios.userjot.com/feedback")!) {
-                            Label("Open in Browser", systemImage: "safari")
-                        }
-                    }
-                }
-        }
     }
 }
 
