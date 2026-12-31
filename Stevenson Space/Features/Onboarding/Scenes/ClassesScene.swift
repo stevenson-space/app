@@ -26,13 +26,15 @@ struct ClassesScene: View {
     @State private var isLit = false
     /// Whether the class has been up long enough for a tap to be meant for it.
     @State private var isReady = false
+    /// Halves freed here while preserving a saved lunch in the other half.
+    @State private var freedHalves: [Int: Half] = [:]
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var isPeriodFocused: Bool
     /// How tall a match is, at the least.
     @ScaledMetric(relativeTo: .body) private var matchHeight = 44.0
 
     var body: some View {
-        let slots = ClassSlot.all(in: model.config, catalog: model.catalog)
+        let slots = ClassSlot.all(in: model.config, catalog: model.catalog, freedHalves: freedHalves)
         let current = slots.first { $0.period == period } ?? slots.first
 
         let isSearching = isSearching
@@ -259,7 +261,7 @@ struct ClassesScene: View {
         .font(.subheadline)
     }
 
-    private func isFree(_ slot: ClassSlot) -> Bool { model.config.freePeriods.contains(slot.period) }
+    private func isFree(_ slot: ClassSlot) -> Bool { slot.isFree(in: model.config) }
 
     // MARK: - Suggestions
 
@@ -479,14 +481,40 @@ struct ClassesScene: View {
 
     /// Makes the period free, or a class again when it already was.
     private func free(_ slot: ClassSlot, slots: [ClassSlot]) {
-        guard !model.config.freePeriods.contains(slot.period) else {
-            model.updateConfig { $0.freePeriods.remove(slot.period) }
+        if isFree(slot) {
+            let freedHalf = freedHalves.removeValue(forKey: slot.period)
+            model.updateConfig { config in
+                if let freedHalf {
+                    config.setSlot(period: slot.period, half: freedHalf, to: .classSlot(anchor: slot.period))
+                } else {
+                    config.freePeriods.remove(slot.period)
+                }
+            }
             show(slot)
             return
         }
         // The class it had is kept, for when it is one again.
         save()
-        model.updateConfig { $0.freePeriods.insert(slot.period) }
+        let own = HalfSlotAssignment.classSlot(anchor: slot.period)
+        let plan = model.config.plan(for: slot.period)
+        // A legacy half-period lunch leaves only the other half as a class;
+        // freeing that class must leave the lunch half untouched.
+        let ownHalf: Half? = switch (plan.a == own, plan.b == own) {
+        case (true, false): .a
+        case (false, true): .b
+        default: nil
+        }
+        model.updateConfig { config in
+            if let ownHalf {
+                config.retractClassClaims(anchor: slot.period)
+                config.setSlot(period: slot.period, half: ownHalf, to: .free)
+            } else {
+                config.freePeriods.insert(slot.period)
+            }
+        }
+        if let ownHalf, !model.config.freePeriods.contains(slot.period) {
+            freedHalves[slot.period] = ownHalf
+        }
         name = ""
         room = ""
         settled = nil
@@ -523,19 +551,31 @@ struct ClassesScene: View {
 
     private func save() {
         guard let period else { return }
+        let freedHalf = freedHalves[period]
+        let isCurrentlyFree = freedHalf.map { model.config.plan(for: period).slot($0) == .free }
+            ?? model.config.freePeriods.contains(period)
         let typedName = typedName
         // A free period keeps the class it had, for when it is one again.
-        guard typedName != nil || !model.config.freePeriods.contains(period) else { return }
+        guard typedName != nil || !isCurrentlyFree else { return }
         let key = PeriodID.period(period).storageKey
         var details = model.config.customizations[key] ?? PeriodCustomization()
         details.name = typedName
         details.room = room.nilIfBlank
-        let isNamed = details.name != nil && model.config.freePeriods.contains(period)
+        let isNamed = details.name != nil && isCurrentlyFree
         guard isNamed || details != (model.config.customizations[key] ?? PeriodCustomization()) else { return }
         model.updateConfig { config in
             // A free period that gets a name is a class again.
-            if isNamed { config.freePeriods.remove(period) }
+            if isNamed {
+                if let freedHalf {
+                    config.setSlot(period: period, half: freedHalf, to: .classSlot(anchor: period))
+                } else {
+                    config.freePeriods.remove(period)
+                }
+            }
             config.customizations[key] = details.isEmpty ? nil : details
+        }
+        if isNamed, freedHalf != nil {
+            freedHalves.removeValue(forKey: period)
         }
     }
 }
@@ -637,34 +677,45 @@ private struct MatchStyle: ButtonStyle {
 /// A period the student has a class in, or could: any that lunch leaves alone.
 private struct ClassSlot: Identifiable {
     let period: Int
+    let half: Half?
     let start: Date
     let end: Date
 
     var id: Int { period }
 
-    static func all(in config: UserConfig, catalog: BellScheduleCatalog) -> [ClassSlot] {
+    static func all(in config: UserConfig, catalog: BellScheduleCatalog,
+                    freedHalves: [Int: Half] = [:]) -> [ClassSlot] {
         let day = standardTemplate(config: config, catalog: catalog)
         return UserConfig.periodRange.compactMap { period in
-            day.first {
+            let freedHalf = freedHalves[period]
+            return day.first {
                 $0.role == .classPeriod && $0.customizationID == .period(period)
-                    || $0.role == .free && $0.periodID == .period(period) && config.freePeriods.contains(period)
+                    || $0.role == .free && $0.periodID == .period(period)
+                        && (config.freePeriods.contains(period) || ($0.half != nil && $0.half == freedHalf))
             }
-            .map { ClassSlot(period: period, start: $0.start, end: $0.end) }
+            .map { ClassSlot(period: period, half: $0.half, start: $0.start, end: $0.end) }
         }
+    }
+
+    func isFree(in config: UserConfig) -> Bool {
+        if let half {
+            return config.plan(for: period).slot(half) == .free
+        }
+        return config.freePeriods.contains(period)
     }
 
     /// What the class is called, or nil when it has no name or the period is free.
     func name(in config: UserConfig) -> String? {
-        guard !config.freePeriods.contains(period) else { return nil }
+        guard !isFree(in: config) else { return nil }
         return config.customization(for: .period(period))?.name?.nilIfBlank
     }
 
     func isLit(in config: UserConfig) -> Bool {
-        name(in: config) != nil || config.freePeriods.contains(period)
+        name(in: config) != nil || isFree(in: config)
     }
 
     func emoji(in config: UserConfig) -> String {
-        guard !config.freePeriods.contains(period) else { return ScheduleStyle.emoji(for: .free, name: nil) }
+        guard !isFree(in: config) else { return ScheduleStyle.emoji(for: .free, name: nil) }
         return config.customization(for: .period(period))?.emoji?.nilIfBlank
             ?? ScheduleStyle.subjectEmoji(name(in: config))
     }
