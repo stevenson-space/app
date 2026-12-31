@@ -13,12 +13,12 @@ struct SampleClass {
     /// How long is left of the class at `time`.
     var remaining: TimeInterval { block.end.timeIntervalSince(time) }
 
-    /// The first named class of a Standard day, or its second period.
+    /// The first named class of a Standard day, or its second period (falling back to the first).
     init?(in model: AppModel) {
         let day = model.notificationPreviewDay(running: .standard)
         let named = Set(model.config.customizations.compactMap { $0.value.name?.nilIfBlank })
         let classes = day.blocks.filter { $0.role == .classPeriod }
-        guard let block = classes.first(where: { named.contains($0.displayName) }) ?? classes.dropFirst().first else { return nil }
+        guard let block = classes.first(where: { named.contains($0.displayName) }) ?? classes.dropFirst().first ?? classes.first else { return nil }
         let prefs = NotificationPrefs(blockEndEnabled: true, blockEndLeadMinutes: model.prefs.blockEndLeadMinutes)
         let alerts = NotificationPlanner.plan(days: [day], prefs: prefs, now: .distantPast, timeFormat: model.config.timeFormat)
         for alert in alerts where alert.identifier.hasPrefix("end.") {
