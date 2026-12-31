@@ -24,11 +24,12 @@ struct WidgetsScene: View {
     var body: some View {
         OnboardingPage(height: 0.86) { metrics in
             if let sample = SampleClass(in: model) {
+                let lunch = model.lunchMenu(for: model.preferredLunchDay(startingAt: model.today))?.sections.first
                 TimelineView(.periodic(from: start, by: 1)) { context in
                     let remaining = max(sample.remaining - context.date.timeIntervalSince(start), 0)
                     ZStack {
                         switch screen {
-                        case .home: homeScreen(sample, remaining: remaining, metrics: metrics).transition(.opacity)
+                        case .home: homeScreen(sample, lunch: lunch, remaining: remaining, metrics: metrics).transition(.opacity)
                         case .lock: lockScreen(sample, remaining: remaining, metrics: metrics).transition(.opacity)
                         }
                     }
@@ -99,14 +100,15 @@ struct WidgetsScene: View {
 
     // MARK: - The Home Screen
 
-    private func homeScreen(_ sample: SampleClass, remaining: TimeInterval, metrics: StageMetrics) -> some View {
+    private func homeScreen(_ sample: SampleClass, lunch: LunchMenuSection?, remaining: TimeInterval,
+                            metrics: StageMetrics) -> some View {
         let unit = metrics.unit
         return ZStack {
             PhoneApps(metrics: metrics)
             countdownWidget(sample, remaining: remaining, unit: unit)
                 .modifier(Landing(hasLanded: landed > 0, height: unit * 0.2))
                 .position(metrics.point(-0.135, 0.20))
-            lunchWidget(unit: unit)
+            lunchWidget(lunch, unit: unit)
                 .modifier(Landing(hasLanded: landed > 1, height: unit * 0.2))
                 .position(metrics.point(0.135, 0.20))
         }
@@ -133,9 +135,8 @@ struct WidgetsScene: View {
     }
 
     /// Laid out and worded as the small Lunch Menu widget is.
-    private func lunchWidget(unit: CGFloat) -> some View {
-        let section = model.lunchMenu(for: model.preferredLunchDay(startingAt: model.today))?.sections.first
-        return VStack(alignment: .leading, spacing: unit * 0.014) {
+    private func lunchWidget(_ section: LunchMenuSection?, unit: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: unit * 0.014) {
             Label("LUNCH", systemImage: "fork.knife")
                 .font(.system(size: unit * 0.0185, weight: .bold))
                 .tracking(1)
