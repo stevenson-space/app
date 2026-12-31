@@ -902,6 +902,7 @@ static float3 flank(float2 q, Side a, constant Uniforms &u) {
 /// that shows at `q`.
 static float3 wallpaper(float2 at, float2 q, float slide, float3 one, float3 other, float t) {
     float inside = ramp(.0, -.05, beyond(at - float2(0., mix(-.215, .235, slide)), float2(.300, .60), .095));
+    if (inside <= 0.) return 0.;
     float folds = clouds(float2(at.x * 3.4 + .5 * sin(at.y * 4. + t * .16), at.y * .9 - t * .05));
     float3 hue = mix(one, other, clouds(at * 2.1 + float2(t * .05, 4.)));
     return hue * inside * pow(folds, 2.4) * 1.05 * mix(ramp(-.40, .10, q.y), ramp(.40, -.10, q.y), slide);
@@ -915,7 +916,8 @@ static float island(float2 at) {
 /// Thin cores, shockwaves, beams and haze for one formation.
 static float3 glow(int form, float2 q, constant Uniforms &u) {
     float t = u.view.z, r = length(q);
-    float haze = .4 + 1.2 * clouds(q * 3. + t * .06);
+    // The forms before the code, up to the day, have none.
+    float haze = form >= formCode ? .4 + 1.2 * clouds(q * 3. + t * .06) : 0.;
     switch (form) {
         case formRing: {
             float since = u.ring.y, progress = u.ring.x;
@@ -929,10 +931,12 @@ static float3 glow(int form, float2 q, constant Uniforms &u) {
             float h = abs(progress - turn) * TAU * R;
             c += (core * .5 + .5) * ramp(.2, .6, since)
                * (1.6 * exp(-(h * h + d * d) / .00006) + .16 * exp(-sqrt(h * h + d * d) / .022));
-            float corona = clouds(float2(cos(angle), sin(angle)) * 3.1 + float2(t * .07, -t * .05) + rr * 1.2);
-            float rays = pow(clouds(float2(angle * 6., rr * 1.3 - t * .12)), 2.2);
-            c += deep * exp(-max(rr - R, 0.) / .075) * step(R, rr) * (.26 * corona + .55 * rays)
-               * mix(.20, 1., ramp(-.05, .03, progress - turn) * ramp(0., .07, turn)) * open;
+            if (rr >= R) {
+                float corona = clouds(float2(cos(angle), sin(angle)) * 3.1 + float2(t * .07, -t * .05) + rr * 1.2);
+                float rays = pow(clouds(float2(angle * 6., rr * 1.3 - t * .12)), 2.2);
+                c += deep * exp(-(rr - R) / .075) * (.26 * corona + .55 * rays)
+                   * mix(.20, 1., ramp(-.05, .03, progress - turn) * ramp(0., .07, turn)) * open;
+            }
             // The bell's wave going out, and the light it was struck with.
             c += (core * .7 + .3) * (.55 * gauss(r - since * .95, .008 + since * .035) * exp(-since * 2.4)
                + .26 * exp(-since * 5.) * exp(-r * 5.5));
