@@ -120,7 +120,7 @@ private struct TabLabel: View {
     }
 }
 
-private extension AppearancePref {
+extension AppearancePref {
     var colorScheme: ColorScheme? {
         switch self {
         case .system: return nil
