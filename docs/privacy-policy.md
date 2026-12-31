@@ -1,6 +1,6 @@
 # Stevenson Space Privacy Policy
 
-Last updated: December 29, 2026
+Last updated: December 30, 2026
 
 ## About this policy
 
@@ -148,13 +148,18 @@ You can post as a guest. Anyone can read your posts and comments and see
 images you attach. Please leave out student IDs, schedules, and other
 personal details. We use feedback to fix problems and improve the app.
 
+The board also has a chat for private questions. UserJot stores the messages
+and files you send there and makes them available to us. Its AI assistant may
+read and answer them. Please leave personal details out of the chat too.
+
 UserJot uses a cookie to recognize your
 [guest session](https://feedback.userjot.com/help/articles/guest-feedback).
 While that session is active, you can edit or delete your posts and comments.
 The in-app board and your browser can have separate guest sessions. If you
 sign in to UserJot in the same session, it can link your guest activity to
-your account. To request removal of a post, email
-[privacy@stevenson.space](mailto:privacy@stevenson.space) with the post link.
+your account. To request removal of a post or chat, email
+[privacy@stevenson.space](mailto:privacy@stevenson.space) with the post link, or
+with the date and topic of the chat.
 
 ## Retention, deletion, and your choices
 
