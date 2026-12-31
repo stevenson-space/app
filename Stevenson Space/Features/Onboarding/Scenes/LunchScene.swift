@@ -279,6 +279,9 @@ struct LunchScene: View {
             config = original
             if updated != original.lunchPlacement { config.setLunchPlacement(updated) }
         }
+        // Lunch has settled its halves anew, so a class freed earlier has no claim on them.
+        flow.freedHalves = [:]
+        flow.freedLengths = [:]
     }
 
     // MARK: - Times, on the Standard schedule

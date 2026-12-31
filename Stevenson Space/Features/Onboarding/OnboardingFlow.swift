@@ -45,6 +45,10 @@ final class OnboardingFlow {
     private(set) var isReplay = false
     /// What the light forms for the class being named.
     var classForm = LightForm.world
+    /// Halves freed in Classes while preserving a saved lunch in the other half.
+    var freedHalves: [Int: Half] = [:]
+    /// How long the classes freed there ran, for when they are classes again.
+    var freedLengths: [Int: ClassLength] = [:]
 
     @ObservationIgnored let stage = LightStage()
     @ObservationIgnored let feel = OnboardingFeel()
