@@ -56,7 +56,7 @@ struct ControlsScene: View {
         OnboardingPage(height: 0.86, feelsTouch: screen != .actionButton) { metrics in
             // Worked out here, not again for every frame.
             let time = SampleClass(in: model)?.time
-            TimelineView(.animation) { _ in
+            TimelineView(.animation(paused: !flow.stage.controlsMotion.isMoving)) { _ in
                 let light = flow.stage.controls
                 ZStack {
                     phone(slide: light.slide, time: time, metrics: metrics)

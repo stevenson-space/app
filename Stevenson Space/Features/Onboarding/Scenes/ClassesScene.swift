@@ -587,7 +587,7 @@ private struct OnTheLight<Content: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
-            TimelineView(.animation) { _ in
+            TimelineView(.animation(paused: !flow.stage.placementMotion.isMoving)) { _ in
                 let stage = geometry.frame(in: .global)
                 let light = flow.stage.point(0, 0)
                 ZStack { content }

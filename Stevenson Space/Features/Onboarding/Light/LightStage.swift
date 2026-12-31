@@ -130,6 +130,23 @@ final class LightStage {
     /// Stage units to the edge of the ring, for placing it on Home's dial.
     static let ringRadius = 0.285
 
+    /// Tracks whether a group of springs is currently moving, so SwiftUI
+    /// overlays only run their animation timelines while they have motion to follow.
+    @Observable
+    final class Motion {
+        fileprivate(set) var isMoving = false
+
+        fileprivate func set(_ moving: Bool) {
+            if isMoving != moving { isMoving = moving }
+        }
+    }
+
+    let placementMotion = Motion()
+    let controlsMotion = Motion()
+
+    private static let placementTolerance = 0.05
+    private static let controlsTolerance = 0.0002
+
     /// Where the finger is, in the light's own coordinates.
     private(set) var touch: CGPoint?
     /// Whether the light is sharing the screen with Home beneath it.
@@ -219,8 +236,18 @@ final class LightStage {
             (value, self.target, velocity) = (target, target, 0)
         }
 
-        mutating func advance(by delta: Double) {
+        mutating func advance(by delta: Double, settlingAt tolerance: Double? = nil) {
+            guard value != target || velocity != 0 else { return }
             spring.update(value: &value, velocity: &velocity, target: target, deltaTime: delta)
+            if let tolerance { settle(within: tolerance) }
+        }
+
+        mutating func settle(within tolerance: Double) {
+            if isSettled(within: tolerance) { snap(to: target) }
+        }
+
+        func isSettled(within tolerance: Double) -> Bool {
+            abs(value - target) <= tolerance && abs(velocity) <= tolerance * 10
         }
     }
 
@@ -301,6 +328,7 @@ final class LightStage {
                 self[keyPath: path].snap(to: self[keyPath: path].target)
             }
         }
+        updatePlacementMotion()
     }
 
     func show(_ form: LightForm, over duration: Double = 1.15) {
@@ -390,13 +418,17 @@ final class LightStage {
         for (index, rim) in place.rims.enumerated() {
             for axis in 0..<4 { rims[index][axis].target = Double(rim[axis]) }
         }
-        guard atOnce else { return }
+        guard atOnce else {
+            updateControlsMotion()
+            return
+        }
         slide.snap(to: slide.target)
         turn.snap(to: turn.target)
         press.snap(to: 0)
         for index in rims.indices {
             for axis in 0..<4 { rims[index][axis].snap(to: rims[index][axis].target) }
         }
+        updateControlsMotion()
     }
 
     /// Where the controls are on their way to that place, for what is laid over
@@ -432,6 +464,7 @@ final class LightStage {
     func approach(_ dial: CGRect) {
         centerX.target = dial.midX
         centerY.target = dial.midY
+        updatePlacementMotion()
     }
 
     /// Strikes the bell for the last time, on Home's own dial when it has one,
@@ -447,6 +480,7 @@ final class LightStage {
             unit.snap(to: dial.width / 2 / Self.ringRadius)
             ringTint = tint
         }
+        updatePlacementMotion()
         strike()
         ringTintMix.target = dial == nil ? 0 : 1
         // With Reduce Motion the ring stays until everything fades to Home.
@@ -495,10 +529,28 @@ final class LightStage {
             for path in Self.places { self[keyPath: path].advance(by: delta) }
             for index in lunch.indices { lunch[index].advance(by: delta) }
             for index in rims.indices {
-                for axis in 0..<4 { rims[index][axis].advance(by: delta) }
+                for axis in 0..<4 { rims[index][axis].advance(by: delta, settlingAt: Self.controlsTolerance) }
             }
+            for path in [\LightStage.centerX, \.centerY, \.unit] { self[keyPath: path].settle(within: Self.placementTolerance) }
+            for path in [\LightStage.slide, \.turn] { self[keyPath: path].settle(within: Self.controlsTolerance) }
         }
+        updatePlacementMotion()
+        updateControlsMotion()
         if let newTilt { tilt += (newTilt - tilt) * min(delta * 6, 1) }
+    }
+
+    private func updatePlacementMotion() {
+        let moving = !centerX.isSettled(within: Self.placementTolerance)
+            || !centerY.isSettled(within: Self.placementTolerance)
+            || !unit.isSettled(within: Self.placementTolerance)
+        placementMotion.set(moving)
+    }
+
+    private func updateControlsMotion() {
+        let moving = !slide.isSettled(within: Self.controlsTolerance)
+            || !turn.isSettled(within: Self.controlsTolerance)
+            || rims.contains { rim in rim.contains { !$0.isSettled(within: Self.controlsTolerance) } }
+        controlsMotion.set(moving)
     }
 
     /// Reduce Motion: puts whatever would have travelled where it was going, and
