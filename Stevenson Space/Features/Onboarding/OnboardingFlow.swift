@@ -8,6 +8,13 @@ enum OnboardingScene: Int, CaseIterable {
 
     var next: Self? { Self(rawValue: rawValue + 1) }
     var previous: Self? { Self(rawValue: rawValue - 1) }
+
+    var usesNotes: Bool {
+        switch self {
+        case .studentID, .classes, .widgets, .controls, .everywhere: true
+        case .ring, .day, .lunch, .siri, .alerts: false
+        }
+    }
 }
 
 /// What a run of scenes is for, which is how onboarding shows how far along it is.
@@ -73,6 +80,7 @@ final class OnboardingFlow {
     func go(to scene: OnboardingScene) {
         guard !isLeaving else { return }
         isOpen = true
+        if scene.usesNotes { feel.prepareNotes() }
         stage.show(form(of: scene))
         if self.scene != scene { feel.turn() }
         self.scene = scene

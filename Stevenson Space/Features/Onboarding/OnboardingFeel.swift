@@ -13,12 +13,16 @@ final class OnboardingFeel {
     /// The bell again, for ringing over itself.
     private var echo: AVAudioPlayer?
     private var notes: [AVAudioPlayer] = []
+    private var notesTask: Task<Void, Never>?
+    private var isStopped = false
     /// The knocks of a bell that is still swinging.
     private var swing: (any CHHapticPatternPlayer)?
 
-    /// Gets the haptic engine and the chimes ready, so the first is on time.
+    /// Gets the haptic engine and the bell ready, so the first strike is on time.
+    /// The remaining notes wait until onboarding reaches a scene that plays them.
     func prepare() async {
-        async let chimes = Chime.all()
+        let needsBell = Self.playsSound && bell == nil
+        async let bellData: Data? = needsBell ? await Chime.bellSound() : nil
         if CHHapticEngine.capabilitiesForHardware().supportsHaptics, engine == nil {
             engine = try? CHHapticEngine(audioSession: nil)
             engine?.playsHapticsOnly = true
@@ -26,13 +30,23 @@ final class OnboardingFeel {
             engine?.isAutoShutdownEnabled = true
             try? await engine?.start()
         }
-        guard Self.playsSound, bell == nil else { return }
-        let sounds = await chimes
+        guard let data = await bellData, !isStopped, bell == nil else { return }
         // Ambient: quiet when the phone is, and over the student's own music.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
-        bell = player(sounds.bell, volume: 0.5)
-        echo = player(sounds.bell, volume: 0.3)
-        notes = sounds.notes.compactMap { player($0, volume: 0.32) }
+        bell = player(data, volume: 0.5)
+        echo = player(data, volume: 0.3)
+    }
+
+    /// Generates the musical notes off the main thread once a scene needs them.
+    func prepareNotes() {
+        guard Self.playsSound, !isStopped, notes.isEmpty, notesTask == nil else { return }
+        notesTask = Task { [weak self] in
+            let sounds = await Chime.noteSounds()
+            guard let self, !Task.isCancelled, !self.isStopped, self.notes.isEmpty else { return }
+            try? AVAudioSession.sharedInstance().setCategory(.ambient)
+            self.notes = sounds.compactMap { self.player($0, volume: 0.32) }
+            self.notesTask = nil
+        }
     }
 
     private func player(_ data: Data, volume: Float) -> AVAudioPlayer? {
@@ -139,6 +153,9 @@ final class OnboardingFeel {
     /// Fades out what is still ringing, then lets the student's own audio have
     /// the session back.
     func stop() {
+        isStopped = true
+        notesTask?.cancel()
+        notesTask = nil
         engine?.stop()
         guard Self.playsSound else { return }
         for player in [bell, echo] { player?.setVolume(0, fadeDuration: 0.6) }
@@ -174,6 +191,7 @@ final class OnboardingFeel {
 
     /// A note by itself, with nothing to feel.
     func chime(_ index: Int) {
+        if notes.isEmpty { prepareNotes() }
         guard notes.indices.contains(index) else { return }
         notes[index].currentTime = 0
         notes[index].play()
@@ -215,11 +233,15 @@ private nonisolated enum Chime {
     /// A pentatonic climb from C5, where no two notes clash if they overlap.
     private static let pitches = [523.25, 587.33, 659.26, 783.99, 880.00, 1046.50, 1174.66, 1318.51]
 
-    @concurrent static func all() async -> (bell: Data, notes: [Data]) {
-        (wave(bell, seconds: 4.5, attack: 0.022), pitches.map {
+    @concurrent static func bellSound() async -> Data {
+        wave(bell, seconds: 4.5, attack: 0.022)
+    }
+
+    @concurrent static func noteSounds() async -> [Data] {
+        pitches.map {
             // An octave below it, too, to keep the high ones round.
             wave([Tone(pitch: $0 / 2, level: 1, decay: 0.6), Tone(pitch: $0, level: 0.3, decay: 0.45)], seconds: 2, attack: 0.010)
-        })
+        }
     }
 
     private static func wave(_ tones: [Tone], seconds: Double, attack: Double) -> Data {
