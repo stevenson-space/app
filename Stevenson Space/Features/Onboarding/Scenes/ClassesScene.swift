@@ -28,6 +28,8 @@ struct ClassesScene: View {
     @State private var isReady = false
     /// Halves freed here while preserving a saved lunch in the other half.
     @State private var freedHalves: [Int: Half] = [:]
+    /// How long the classes freed here ran, for when they are classes again.
+    @State private var freedLengths: [Int: ClassLength] = [:]
     @FocusState private var focus: Field?
     @AccessibilityFocusState private var isPeriodFocused: Bool
     /// How tall a match is, at the least.
@@ -482,14 +484,8 @@ struct ClassesScene: View {
     /// Makes the period free, or a class again when it already was.
     private func free(_ slot: ClassSlot, slots: [ClassSlot]) {
         if isFree(slot) {
-            let freedHalf = freedHalves.removeValue(forKey: slot.period)
-            model.updateConfig { config in
-                if let freedHalf {
-                    config.setSlot(period: slot.period, half: freedHalf, to: .classSlot(anchor: slot.period))
-                } else {
-                    config.freePeriods.remove(slot.period)
-                }
-            }
+            model.updateConfig { restoreClass(slot.period, in: &$0) }
+            forgetFreed(slot.period)
             show(slot)
             return
         }
@@ -504,6 +500,7 @@ struct ClassesScene: View {
         case (false, true): .b
         default: nil
         }
+        freedLengths[slot.period] = model.config.classLength(anchor: slot.period)
         model.updateConfig { config in
             if let ownHalf {
                 config.retractClassClaims(anchor: slot.period)
@@ -519,6 +516,30 @@ struct ClassesScene: View {
         room = ""
         settled = nil
         ignite(ScheduleStyle.emoji(for: .free, name: nil), slots: slots)
+    }
+
+    /// Makes a free period the class it was, with the half it ran into next door
+    /// unless something else has that now.
+    private func restoreClass(_ period: Int, in config: inout UserConfig) {
+        let own = HalfSlotAssignment.classSlot(anchor: period)
+        if let freedHalf = freedHalves[period] {
+            config.setSlot(period: period, half: freedHalf, to: own)
+        } else {
+            config.freePeriods.remove(period)
+        }
+        switch freedLengths[period] {
+        case .extendsForward where config.plan(for: period + 1).a == .free:
+            config.setSlot(period: period + 1, half: .a, to: own)
+        case .startsEarly where config.plan(for: period - 1).b == .free:
+            config.setSlot(period: period - 1, half: .b, to: own)
+        default:
+            break
+        }
+    }
+
+    private func forgetFreed(_ period: Int) {
+        freedHalves[period] = nil
+        freedLengths[period] = nil
     }
 
     private func ignite(_ emoji: String, slots: [ClassSlot]) {
@@ -565,18 +586,10 @@ struct ClassesScene: View {
         guard isNamed || details != (model.config.customizations[key] ?? PeriodCustomization()) else { return }
         model.updateConfig { config in
             // A free period that gets a name is a class again.
-            if isNamed {
-                if let freedHalf {
-                    config.setSlot(period: period, half: freedHalf, to: .classSlot(anchor: period))
-                } else {
-                    config.freePeriods.remove(period)
-                }
-            }
+            if isNamed { restoreClass(period, in: &config) }
             config.customizations[key] = details.isEmpty ? nil : details
         }
-        if isNamed, freedHalf != nil {
-            freedHalves.removeValue(forKey: period)
-        }
+        if isNamed { forgetFreed(period) }
     }
 }
 
