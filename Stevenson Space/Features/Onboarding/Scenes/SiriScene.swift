@@ -18,6 +18,8 @@ struct SiriScene: View {
     @State private var exchange: Exchange?
     /// How many exchanges there have been before this one.
     @State private var turn = 0
+    /// How many there are to go round.
+    @State private var count = 0
     /// How many words of the question and the answer have been said.
     @State private var asked = 0
     @State private var answered = 0
@@ -59,7 +61,9 @@ struct SiriScene: View {
                 .arrives(after: 0.5)
         }
         .onAppear {
+            let exchanges = exchanges
             exchange = exchanges.first
+            count = exchanges.count
             flow.stage.speak(0.12, answering: false)
         }
         .task { await talk() }
@@ -86,6 +90,7 @@ struct SiriScene: View {
     private func move(by step: Int) {
         let exchanges = exchanges
         let index = exchanges.firstIndex { $0.question == exchange?.question } ?? 0
+        count = exchanges.count
         withAnimation(.easeInOut(duration: 0.35)) {
             turn += 1
             exchange = exchanges[(index + step + exchanges.count) % exchanges.count]
@@ -117,7 +122,7 @@ struct SiriScene: View {
     }
 
     /// Felt the first time round only, or it would tap for as long as this is left open.
-    private var isFelt: Bool { turn < exchanges.count }
+    private var isFelt: Bool { turn < count }
 
     private func openStudentID() async {
         guard flow.canPlay(.siri) else { return }
