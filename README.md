@@ -130,6 +130,24 @@ user’s settings; file protection does not prevent backup. See the
 builds kept the card in `UserDefaults`; `SharedStore` moves it to the Keychain on
 launch and deletes the plaintext copies only once the Keychain write succeeds.
 
+## Feedback
+
+**Settings → Questions & Feedback** opens the public iOS app board in
+Safari inside the app. The app does not sign you in automatically.
+Guests can browse, vote, comment, and post. To categorize a post, tap
+**Submit feedback**, then tap the board name. Choose **Bugs & Issues** for
+problems like an incorrect schedule or a missing menu, or **Feature Requests**
+for new ideas and improvements. Posts and comments are public.
+
+The app and website use separate UserJot workspaces. Each has two public
+boards, which fits the [Free plan](https://feedback.userjot.com/help/articles/plans-and-pricing-guide).
+Use the website feed when adding feedback to stevenson.space.
+
+| Product | All posts | Report a problem | Suggest a change |
+| --- | --- | --- | --- |
+| iOS app | [All feedback](https://shs-space-ios.userjot.com/feedback) | [Bugs & Issues](https://shs-space-ios.userjot.com/feedback/bugs-issues) | [Feature Requests](https://shs-space-ios.userjot.com/feedback/feature-requests) |
+| Website | [All feedback](https://shs-space.userjot.com/feedback) | [Bugs & Issues](https://shs-space.userjot.com/feedback/bugs-issues) | [Feature Requests](https://shs-space.userjot.com/feedback/feature-requests) |
+
 ## Data sources and the yearly update runbook
 
 1. **Bell tables** (`Packages/ScheduleKit/Sources/ScheduleKit/Resources/bell-schedules.json`)

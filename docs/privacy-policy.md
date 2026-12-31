@@ -1,6 +1,6 @@
 # Stevenson Space Privacy Policy
 
-Last updated: November 10, 2026
+Last updated: December 30, 2026
 
 ## About this policy
 
@@ -129,6 +129,37 @@ information only to troubleshoot and improve the app and do not share it with
 third parties. Apple retains feedback for one year and may retain crash and
 usage data until the related bugs are resolved. See
 [Apple’s TestFlight privacy information](https://www.apple.com/legal/privacy/data/en/test-flight/).
+
+## Public feedback
+
+The [public feedback board](https://shs-space-ios.userjot.com/feedback) is optional.
+The app first connects to UserJot when you open the board in the app’s
+built-in Safari view from **Settings → Questions & Feedback**. The app does
+not send UserJot your student ID, schedule, preferences, or account
+information.
+
+Even if you only browse, UserJot measures which pages you visit, how long
+you spend on them, what you tap, and how far you scroll. It also collects
+browser and device information. [UserJot’s privacy policy](https://userjot.com/privacy)
+explains how it uses your IP address to estimate your location and count
+visitors with an identifier that changes daily.
+
+You can post as a guest. Anyone can read your posts and comments and see
+images you attach. Please leave out student IDs, schedules, and other
+personal details. We use feedback to fix problems and improve the app.
+
+The board also has a chat for private questions. UserJot stores the messages
+and files you send there and makes them available to us. Its AI assistant may
+read and answer them. Please leave personal details out of the chat too.
+
+UserJot uses a cookie to recognize your
+[guest session](https://feedback.userjot.com/help/articles/guest-feedback).
+While that session is active, you can edit or delete your posts and comments.
+The in-app board and your browser can have separate guest sessions. If you
+sign in to UserJot in the same session, it can link your guest activity to
+your account. To request removal of a post or chat, email
+[privacy@stevenson.space](mailto:privacy@stevenson.space) with the post link, or
+with the date and topic of the chat.
 
 ## Retention, deletion, and your choices
 

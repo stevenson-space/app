@@ -1,8 +1,24 @@
+import SafariServices
 import SwiftUI
 import ScheduleKit
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(SceneNavigation.self) private var navigation
+    @Environment(\.openURL) private var openURL
+    @AppStorage(Self.skipNoticeKey) private var skipFeedbackPrivacyNotice = false
+    @State private var showingFeedbackPrivacyNotice = false
+    @State private var openFeedbackAfterNotice = false
+
+    private static let skipNoticeKey = "skipFeedbackPrivacyNotice"
+
+    #if DEBUG
+    static func resetPrivacyNoticeIfRequested() {
+        if ProcessInfo.processInfo.arguments.contains("--reset-feedback-privacy-notice") {
+            UserDefaults.standard.removeObject(forKey: skipNoticeKey)
+        }
+    }
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -11,6 +27,7 @@ struct SettingsView: View {
                 notificationsSection
                 overrideSection
                 appearanceSection
+                feedbackSection
                 aboutSection
                 #if DEBUG
                 DeveloperSection()
@@ -103,6 +120,46 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Feedback
+
+    private func openFeedback() {
+        let url = URL(string: "https://shs-space-ios.userjot.com/feedback")!
+        guard let presenter = navigation.window?.rootViewController else {
+            openURL(url)
+            return
+        }
+        let safari = SFSafariViewController(url: url)
+        // Safari's view follows the system, not the app's Color scheme setting.
+        safari.overrideUserInterfaceStyle = UIUserInterfaceStyle(model.config.appearance.colorScheme)
+        presenter.present(safari, animated: true)
+    }
+
+    private var feedbackSection: some View {
+        Section {
+            Button("Questions & Feedback", systemImage: "bubble.left.and.bubble.right") {
+                if skipFeedbackPrivacyNotice {
+                    openFeedback()
+                } else {
+                    showingFeedbackPrivacyNotice = true
+                }
+            }
+            .popover(isPresented: $showingFeedbackPrivacyNotice) {
+                FeedbackPrivacyPopover { skipNotice in
+                    skipFeedbackPrivacyNotice = skipNotice
+                    openFeedbackAfterNotice = true
+                    showingFeedbackPrivacyNotice = false
+                }
+                .presentationCompactAdaptation(.popover)
+                .onDisappear {
+                    if openFeedbackAfterNotice {
+                        openFeedbackAfterNotice = false
+                        openFeedback()
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: - About
 
     private var aboutSection: some View {
@@ -154,6 +211,66 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .accessibilityHint("Opens in your browser")
+    }
+}
+
+private struct FeedbackPrivacyPopover: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var skipNotice = false
+
+    let onContinue: (Bool) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+        .frame(idealWidth: 310)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Keep personal information private")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Posts and comments are public. Leave out your student ID, class schedule, and other personal information, including in screenshots.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Don’t Show Again", isOn: $skipNotice)
+                .font(.subheadline)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    cancelButton()
+                    Spacer()
+                    continueButton()
+                }
+                VStack(spacing: 10) {
+                    continueButton(fullWidth: true)
+                    cancelButton(fullWidth: true)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .controlSize(.large)
+        }
+        .padding(20)
+    }
+
+    private func cancelButton(fullWidth: Bool = false) -> some View {
+        Button(role: .cancel) { dismiss() } label: {
+            Text("Cancel").frame(maxWidth: fullWidth ? .infinity : nil)
+        }
+        .buttonStyle(.bordered)
+        .keyboardShortcut(.cancelAction)
+    }
+
+    private func continueButton(fullWidth: Bool = false) -> some View {
+        Button { onContinue(skipNotice) } label: {
+            Text("Continue").frame(maxWidth: fullWidth ? .infinity : nil)
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
     }
 }
 
