@@ -128,7 +128,10 @@ struct SettingsView: View {
             openURL(url)
             return
         }
-        presenter.present(SFSafariViewController(url: url), animated: true)
+        let safari = SFSafariViewController(url: url)
+        // Safari's view follows the system, not the app's Color scheme setting.
+        safari.overrideUserInterfaceStyle = UIUserInterfaceStyle(model.config.appearance.colorScheme)
+        presenter.present(safari, animated: true)
     }
 
     private var feedbackSection: some View {
