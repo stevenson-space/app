@@ -203,8 +203,9 @@ import Foundation
 
         config.freePeriods.insert(4)
 
-        #expect(config.plan(for: 4) == PeriodPlan(a: .free, b: .free))
-        #expect(config.plan(for: 5) == PeriodPlan(a: .free, b: .free))
+        // 5 is a class again; only 4 was called free.
+        #expect(config.freePeriods == [4])
+        #expect(config.plan(for: 5) == .standardClass(5))
         #expect(config.classLength(anchor: 4) == .standard)
     }
 
@@ -298,6 +299,40 @@ import Foundation
         #expect(config.periodPlans.isEmpty)
     }
 
+    @Test func retractingAnEarlyStartRestoresTheFullClass() {
+        var config = UserConfig()
+        config.setClassLength(anchor: 7, .startsEarly)
+        config.setClassLength(anchor: 7, .standard)
+        #expect(config.periodPlans.isEmpty)
+    }
+
+    /// A long class entered a period off and then corrected: the period it no
+    /// longer reaches is a class again, not one the student never called free.
+    @Test func displacingALongClassGivesBackTheHalfItRanInto() {
+        var forward = UserConfig()
+        forward.setClassLength(anchor: 7, .extendsForward)
+        forward.setClassLength(anchor: 6, .extendsForward)
+        #expect(forward.periodPlans == [7: PeriodPlan(a: .classSlot(anchor: 6), b: .free)])
+
+        var backward = UserConfig()
+        backward.setClassLength(anchor: 2, .startsEarly)
+        backward.setClassLength(anchor: 3, .startsEarly)
+        #expect(backward.periodPlans == [2: PeriodPlan(a: .free, b: .classSlot(anchor: 3))])
+    }
+
+    @Test func aPeriodClaimedFromBothSidesComesBackWhole() {
+        for order in [[6, 8], [8, 6]] {
+            var config = UserConfig()
+            config.setClassLength(anchor: 6, .extendsForward)
+            config.setClassLength(anchor: 8, .startsEarly)
+            #expect(config.plan(for: 7) == PeriodPlan(a: .classSlot(anchor: 6), b: .classSlot(anchor: 8)))
+            config.setClassLength(anchor: order[0], .standard)
+            #expect(config.plan(for: 7).slot(order[0] == 6 ? .a : .b) == .free)
+            config.setClassLength(anchor: order[1], .standard)
+            #expect(config.periodPlans.isEmpty)
+        }
+    }
+
     @Test func retractingABackwardClassExpandsAdjacentHalfLunch() {
         var config = UserConfig()
         config.lunch = SplitAssignment(basePeriod: 4, choice: .a)
@@ -368,7 +403,7 @@ import Foundation
         var config = UserConfig()
         config.setClassStartsEarly(anchor: 3, true) // 2B ← class 3
         config.setClassStartsEarly(anchor: 4, true) // displaces class 3
-        #expect(config.plan(for: 2).b == .free)
+        #expect(config.plan(for: 2) == .standardClass(2))
         #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .classSlot(anchor: 4)))
     }
 
@@ -400,16 +435,17 @@ import Foundation
 
     // MARK: - Claim retraction on type changes
 
-    @Test func retractClassClaimsFreesAdjacentHalves() {
+    @Test func retractClassClaimsGivesBackAdjacentHalves() {
         var config = UserConfig()
         config.setClassExtended(anchor: 2, true)   // 3A ← class 2
         config.retractClassClaims(anchor: 2)
-        #expect(config.plan(for: 3).a == .free)
+        #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .classSlot(anchor: 3)))
 
         var backward = UserConfig()
         backward.setClassStartsEarly(anchor: 4, true) // 3B ← class 4
         backward.retractClassClaims(anchor: 4)
-        #expect(backward.plan(for: 3).b == .free)
+        // Nothing else is in 3, so it is a class again.
+        #expect(backward.plan(for: 3) == .standardClass(3))
         // Slots not pointing at the anchor stay untouched.
         #expect(backward.plan(for: 5) == .standardClass(5))
     }

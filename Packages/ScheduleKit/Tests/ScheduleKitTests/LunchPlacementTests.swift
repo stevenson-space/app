@@ -99,7 +99,7 @@ import Foundation
         var config = UserConfig()
         config.setClassLength(anchor: 5, .extendsForward)
         config.setLunchPlacement(LunchPlacement(period: 5, portion: .b))
-        #expect(config.plan(for: 6).a != .classSlot(anchor: 5))
+        #expect(config.plan(for: 6) == .standardClass(6))
     }
 
     @Test func aLeftoverHalfOfThePeriodsOwnClassReadsAsFree() {

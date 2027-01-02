@@ -192,9 +192,9 @@ public struct UserConfig: Equatable, Sendable {
     /// The one entry point for changing a class's length. Retracting a claim
     /// settles the vacated half sensibly: a leftover lunch in periods 4–6
     /// expands to the whole period (ready for advisory), a leftover free half
-    /// restores the neighbor's full class (or leaves a fully free period
-    /// free). Extending displaces a phantom own-class leftover to free and
-    /// retracts any onward claims the displaced class held.
+    /// restores the neighbor's full class. Extending displaces a phantom
+    /// own-class leftover to free and retracts any onward claims the
+    /// displaced class held.
     public mutating func setClassLength(anchor: Int, _ new: ClassLength) {
         guard Self.periodRange.contains(anchor), classLength(anchor: anchor) != new else { return }
 
@@ -215,6 +215,9 @@ public struct UserConfig: Equatable, Sendable {
                 lunch = SplitAssignment(basePeriod: next, choice: .full)
             case .lunch:
                 setSlot(period: next, half: .a, to: .free)
+            case .classSlot(let other) where other != next:
+                // The class after it has the other half, so no whole class is left.
+                setSlot(period: next, half: .a, to: .free)
             default:
                 break
             }
@@ -223,6 +226,8 @@ public struct UserConfig: Equatable, Sendable {
             setClassStartsEarly(anchor: anchor, false)
             if Self.lunchPeriods.contains(previous), plan(for: previous).a == .lunch {
                 lunch = SplitAssignment(basePeriod: previous, choice: .full)
+            } else if plan(for: previous).a == .free {
+                setPlan(.standardClass(previous), for: previous)
             }
         }
 
@@ -254,9 +259,10 @@ public struct UserConfig: Equatable, Sendable {
         }
     }
 
-    /// Frees every adjacent half still pointing at `anchor` — used when the
-    /// anchor period stops being a class (turned into lunch or free) so its
-    /// 1½-period claims don't dangle.
+    /// Gives back every adjacent half still pointing at `anchor` — used when
+    /// the anchor period stops being a class (turned into lunch or free) so
+    /// its 1½-period claims don't dangle. A period left with nothing in it is
+    /// its own class again: nobody said it was free.
     public mutating func retractClassClaims(anchor: Int) {
         let claim = HalfSlotAssignment.classSlot(anchor: anchor)
         for period in [anchor - 1, anchor + 1] where Self.periodRange.contains(period) {
@@ -264,7 +270,8 @@ public struct UserConfig: Equatable, Sendable {
             var changed = false
             if plan.a == claim { plan.a = .free; changed = true }
             if plan.b == claim { plan.b = .free; changed = true }
-            if changed { setPlan(plan, for: period) }
+            guard changed else { continue }
+            setPlan(plan == PeriodPlan(a: .free, b: .free) ? .standardClass(period) : plan, for: period)
         }
     }
 
