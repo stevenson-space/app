@@ -12,36 +12,52 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var navigation = navigation
-        TabView(selection: Binding(
-            get: { navigation.selectedTab },
-            set: { tab in
-                // Tapping Home while it's showing takes it back to today.
-                if tab == .home, navigation.selectedTab == .home {
-                    navigation.returnHomeToToday()
+        ZStack {
+            // One or the other: the tabs stay out of the way of VoiceOver and
+            // the keyboard until onboarding's last bell, which lands on them.
+            if navigation.isAwaitingOnboardingDecision {
+                // The launch screen's colour, held until it is known which.
+                Color(.systemBackground)
+                    .ignoresSafeArea()
+            } else if !navigation.isOnboardingPresented || navigation.isOnboardingLanding {
+                TabView(selection: Binding(
+                    get: { navigation.selectedTab },
+                    set: { tab in
+                        // Tapping Home while it's showing takes it back to today.
+                        if tab == .home, navigation.selectedTab == .home {
+                            navigation.returnHomeToToday()
+                        }
+                        navigation.selectedTab = tab
+                    })) {
+                    Tab(value: RootTab.home) {
+                        HomeView()
+                    } label: {
+                        TabLabel("Home", systemImage: "clock")
+                    }
+                    Tab(value: RootTab.lunch) {
+                        LunchMenuView()
+                    } label: {
+                        TabLabel("Lunch", systemImage: "fork.knife")
+                    }
+                    Tab(value: RootTab.id) {
+                        StudentIDView()
+                    } label: {
+                        TabLabel("ID", systemImage: "person.text.rectangle")
+                    }
+                    Tab(value: RootTab.settings) {
+                        SettingsView()
+                    } label: {
+                        TabLabel("Settings", systemImage: "gearshape")
+                    }
                 }
-                navigation.selectedTab = tab
-            })) {
-            Tab(value: RootTab.home) {
-                HomeView()
-            } label: {
-                TabLabel("Home", systemImage: "clock")
+                .accessibilityHidden(navigation.isOnboardingLanding)
             }
-            Tab(value: RootTab.lunch) {
-                LunchMenuView()
-            } label: {
-                TabLabel("Lunch", systemImage: "fork.knife")
-            }
-            Tab(value: RootTab.id) {
-                StudentIDView()
-            } label: {
-                TabLabel("ID", systemImage: "person.text.rectangle")
-            }
-            Tab(value: RootTab.settings) {
-                SettingsView()
-            } label: {
-                TabLabel("Settings", systemImage: "gearshape")
+            if navigation.isOnboardingPresented, !navigation.isAwaitingOnboardingDecision {
+                OnboardingView()
+                    .transition(.opacity)
             }
         }
+        .animation(.smooth(duration: 0.35), value: navigation.isOnboardingPresented)
         .onOpenURL { navigation.openWidgetURL($0) }
         .background {
             Color.clear
@@ -63,7 +79,9 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { attachNavigation() }
         }
-        .preferredColorScheme(model.config.appearance.colorScheme)
+        // Onboarding is dark whatever the setting, and so is the status bar over it.
+        .preferredColorScheme(navigation.isOnboardingPresented && !navigation.isOnboardingLanding
+                              ? .dark : model.config.appearance.colorScheme)
         .task {
             // One app-wide 1 Hz heartbeat: flips block boundaries and catches
             // midnight rollover. Cheap — a pure state lookup per tick; the UI

@@ -7,6 +7,7 @@ import Testing
     @Test func specificCoursesBeatBroaderSubjects() {
         #expect(ScheduleStyle.subjectEmoji("Game Programming") == "🎮")
         #expect(ScheduleStyle.subjectEmoji("Art History") == "🎨")
+        #expect(ScheduleStyle.subjectEmoji("Intermediate Spanish Language Arts") == "🌍")
         #expect(ScheduleStyle.subjectEmoji("World History") == "🏛️")
     }
 

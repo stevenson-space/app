@@ -49,7 +49,7 @@ struct NotificationSettingsView: View {
                       isOn: model.prefs.blockEndEnabled) {
             Toggle("Before a period ends", isOn: featureBinding(\.blockEndEnabled))
             if model.prefs.blockEndEnabled {
-                Picker("How early", selection: leadBinding) {
+                Picker("How early", selection: model.blockEndLead) {
                     ForEach(Self.leadMinutes, id: \.self) { minutes in
                         Text(Self.leadLabel(minutes)).tag(minutes)
                     }
@@ -74,12 +74,6 @@ struct NotificationSettingsView: View {
             .last { $0.identifier.hasPrefix("end.") }
     }
 
-    private var leadBinding: Binding<Int> {
-        Binding(
-            get: { model.prefs.blockEndLeadMinutes },
-            set: { newValue in model.updatePrefs { $0.blockEndLeadMinutes = newValue } })
-    }
-
     // MARK: - Special days
 
     /// The same alert at two moments: the day before a special day, and that
@@ -91,10 +85,10 @@ struct NotificationSettingsView: View {
                       footer: "For days on a different schedule, like Late Arrival or Activity Period. Night before also covers days off.") {
             SpecialDayAlertRow(title: "Night before", symbol: "moon",
                                isOn: featureBinding(\.dayBeforeEnabled),
-                               time: alertTimeBinding(\.dayBeforeTime))
+                               time: model.alertTime(\.dayBeforeTime))
             SpecialDayAlertRow(title: "Morning of", symbol: "sun.max",
                                isOn: featureBinding(\.morningEnabled),
-                               time: alertTimeBinding(\.morningTime))
+                               time: model.alertTime(\.morningTime))
         }
     }
 
@@ -145,24 +139,45 @@ struct NotificationSettingsView: View {
             .first
     }
 
-    private func alertTimeBinding(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
-        Binding(
-            get: {
-                model.today.date(at: model.prefs[keyPath: time]) ?? Date()
-            },
-            set: { newValue in
-                let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
-                guard let hour = components.hour, let minute = components.minute else { return }
-                model.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
-            })
-    }
-
     /// Turning a notification on asks for permission first; see
     /// `AppModel.setNotificationFeatureEnabled`.
     private func featureBinding(_ feature: WritableKeyPath<NotificationPrefs, Bool>) -> Binding<Bool> {
         Binding(
             get: { model.prefs[keyPath: feature] },
             set: { newValue in model.setNotificationFeatureEnabled(feature, newValue) })
+    }
+}
+
+// MARK: - When they come, here and in onboarding
+
+extension AppModel {
+    var blockEndLead: Binding<Int> {
+        Binding(
+            get: { self.prefs.blockEndLeadMinutes },
+            set: { newValue in self.updatePrefs { $0.blockEndLeadMinutes = newValue } })
+    }
+
+    func alertTime(_ time: WritableKeyPath<NotificationPrefs, HourMinute>) -> Binding<Date> {
+        Binding(
+            get: { self.today.date(at: self.prefs[keyPath: time]) ?? Date() },
+            set: { newValue in
+                let components = SchoolTime.calendar.dateComponents([.hour, .minute], from: newValue)
+                guard let hour = components.hour, let minute = components.minute else { return }
+                self.updatePrefs { $0[keyPath: time] = HourMinute(hour: hour, minute: minute) }
+            })
+    }
+}
+
+struct AlertTimePicker: View {
+    @Binding var time: Date
+
+    var body: some View {
+        DatePicker("Alert time", selection: $time, displayedComponents: .hourAndMinute)
+            .labelsHidden()
+            // Pin to Chicago so the displayed hour matches the stored
+            // HourMinute regardless of the device's own timezone.
+            .environment(\.calendar, SchoolTime.calendar)
+            .environment(\.timeZone, SchoolTime.timeZone)
     }
 }
 
@@ -271,13 +286,13 @@ private struct SpecialDayAlertRow: View {
             HStack {
                 label
                 Spacer()
-                timePicker
+                AlertTimePicker(time: $time)
                 toggle
             }
             VStack(alignment: .leading) {
                 label
                 HStack {
-                    timePicker
+                    AlertTimePicker(time: $time)
                     Spacer()
                     toggle
                 }
@@ -293,15 +308,6 @@ private struct SpecialDayAlertRow: View {
         Label(title, systemImage: symbol)
             // The switch says the name.
             .accessibilityHidden(true)
-    }
-
-    private var timePicker: some View {
-        DatePicker("Alert time", selection: $time, displayedComponents: .hourAndMinute)
-            .labelsHidden()
-            // Pin to Chicago so the displayed hour matches the stored
-            // HourMinute regardless of the device's own timezone.
-            .environment(\.calendar, SchoolTime.calendar)
-            .environment(\.timeZone, SchoolTime.timeZone)
     }
 
     private var toggle: some View {

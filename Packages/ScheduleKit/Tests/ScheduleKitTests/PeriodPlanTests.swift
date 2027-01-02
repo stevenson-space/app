@@ -203,8 +203,9 @@ import Foundation
 
         config.freePeriods.insert(4)
 
-        #expect(config.plan(for: 4) == PeriodPlan(a: .free, b: .free))
-        #expect(config.plan(for: 5) == PeriodPlan(a: .free, b: .free))
+        // 5 is a class again; only 4 was called free.
+        #expect(config.freePeriods == [4])
+        #expect(config.plan(for: 5) == .standardClass(5))
         #expect(config.classLength(anchor: 4) == .standard)
     }
 
@@ -270,10 +271,10 @@ import Foundation
 
     @Test func startingEarlyIntoAFullLunchShrinksLunchToTheFirstHalf() {
         var config = UserConfig()
-        config.lunch = SplitAssignment(basePeriod: 3, choice: .full)
-        config.setClassLength(anchor: 4, .startsEarly)
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)))
-        #expect(config.lunch == SplitAssignment(basePeriod: 3, choice: .a))
+        config.lunch = SplitAssignment(basePeriod: 4, choice: .full)
+        config.setClassLength(anchor: 5, .startsEarly)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 5)))
+        #expect(config.lunch == SplitAssignment(basePeriod: 4, choice: .a))
     }
 
     @Test func extendingNeverDisplacesAHalfLunchOrAdvisory() {
@@ -298,15 +299,102 @@ import Foundation
         #expect(config.periodPlans.isEmpty)
     }
 
+    @Test func retractingAnEarlyStartRestoresTheFullClass() {
+        var config = UserConfig()
+        config.setClassLength(anchor: 7, .startsEarly)
+        config.setClassLength(anchor: 7, .standard)
+        #expect(config.periodPlans.isEmpty)
+    }
+
+    /// A long class entered a period off and then corrected: the period it no
+    /// longer reaches is a class again, not one the student never called free.
+    @Test func displacingALongClassGivesBackTheHalfItRanInto() {
+        var forward = UserConfig()
+        forward.setClassLength(anchor: 7, .extendsForward)
+        forward.setClassLength(anchor: 6, .extendsForward)
+        #expect(forward.periodPlans == [7: PeriodPlan(a: .classSlot(anchor: 6), b: .free)])
+
+        var backward = UserConfig()
+        backward.setClassLength(anchor: 2, .startsEarly)
+        backward.setClassLength(anchor: 3, .startsEarly)
+        #expect(backward.periodPlans == [2: PeriodPlan(a: .free, b: .classSlot(anchor: 3))])
+    }
+
+    @Test func aPeriodClaimedFromBothSidesComesBackWhole() {
+        for order in [[6, 8], [8, 6]] {
+            var config = UserConfig()
+            config.setClassLength(anchor: 6, .extendsForward)
+            config.setClassLength(anchor: 8, .startsEarly)
+            #expect(config.plan(for: 7) == PeriodPlan(a: .classSlot(anchor: 6), b: .classSlot(anchor: 8)))
+            config.setClassLength(anchor: order[0], .standard)
+            #expect(config.plan(for: 7).slot(order[0] == 6 ? .a : .b) == .free)
+            config.setClassLength(anchor: order[1], .standard)
+            #expect(config.periodPlans.isEmpty)
+        }
+    }
+
+    @Test func classLengthsLeaveOutWhatTheDayHasNoRoomFor() {
+        #expect(UserConfig().classLengths(anchor: 1) == [.standard, .extendsForward])
+        #expect(UserConfig().classLengths(anchor: 7) == [.standard, .extendsForward, .startsEarly])
+        #expect(UserConfig().classLengths(anchor: 8) == [.standard, .startsEarly])
+
+        // A full lunch in 4–6 can shrink; a half lunch, an older one, or advisory can't.
+        let full = UserConfig(lunch: SplitAssignment(basePeriod: 5, choice: .full))
+        #expect(full.classLengths(anchor: 4) == [.standard, .extendsForward, .startsEarly])
+        let half = UserConfig(lunch: SplitAssignment(basePeriod: 5, choice: .a))
+        #expect(half.classLengths(anchor: 4) == [.standard, .startsEarly])
+        #expect(half.classLengthBlocker(anchor: 4, .extendsForward) == .lunch)
+        let older = UserConfig(lunch: SplitAssignment(basePeriod: 3, choice: .full))
+        #expect(older.classLengths(anchor: 4) == [.standard, .extendsForward])
+        var freshman = UserConfig()
+        freshman.setPairedAdvisory(basePeriod: 5, advisoryHalf: .b)
+        #expect(freshman.classLengths(anchor: 6) == [.standard, .extendsForward])
+        #expect(freshman.classLengthBlocker(anchor: 6, .startsEarly) == .advisory)
+    }
+
+    /// Whatever lengths are tried along the way, one period is where it started.
+    @Test(arguments: UserConfig.lunchPeriods) func goingBackToOnePeriodRestoresTheDay(lunch: Int) {
+        let start = UserConfig(lunch: SplitAssignment(basePeriod: lunch, choice: .full))
+        for anchor in UserConfig.periodRange where anchor != lunch {
+            for first in start.classLengths(anchor: anchor) {
+                var config = start
+                config.setClassLength(anchor: anchor, first)
+                for second in config.classLengths(anchor: anchor) {
+                    var changed = config
+                    changed.setClassLength(anchor: anchor, second)
+                    #expect(changed.classLength(anchor: anchor) == second)
+                    changed.setClassLength(anchor: anchor, .standard)
+                    #expect(changed == start, "\(anchor): \(first), \(second)")
+                }
+            }
+        }
+    }
+
     @Test func retractingABackwardClassExpandsAdjacentHalfLunch() {
         var config = UserConfig()
-        config.lunch = SplitAssignment(basePeriod: 3, choice: .a)
-        config.setClassLength(anchor: 4, .startsEarly) // class = 3B + 4
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)))
+        config.lunch = SplitAssignment(basePeriod: 4, choice: .a)
+        config.setClassLength(anchor: 5, .startsEarly)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .classSlot(anchor: 5)))
 
+        config.setClassLength(anchor: 5, .standard)
+        #expect(config.plan(for: 4) == PeriodPlan(a: .lunch, b: .lunch))
+        #expect(config.lunch == SplitAssignment(basePeriod: 4, choice: .full))
+    }
+
+    @Test func changingClassLengthPreservesOlderLunchTimes() {
+        let full = UserConfig(lunch: SplitAssignment(basePeriod: 3, choice: .full))
+        var config = full
+        config.setClassLength(anchor: 4, .startsEarly)
+        config.setClassLength(anchor: 2, .extendsForward)
+        #expect(config == full)
+
+        config.setPlan(PeriodPlan(a: .lunch, b: .classSlot(anchor: 4)), for: 3)
         config.setClassLength(anchor: 4, .standard)
-        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .lunch))
-        #expect(config.lunch == SplitAssignment(basePeriod: 3, choice: .full))
+        #expect(config.plan(for: 3) == PeriodPlan(a: .lunch, b: .free))
+
+        config.setPlan(PeriodPlan(a: .classSlot(anchor: 2), b: .lunch), for: 3)
+        config.setClassLength(anchor: 2, .standard)
+        #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .lunch))
     }
 
     @Test func advisoryToggleSequencesKeepLunchIntact() {
@@ -352,7 +440,7 @@ import Foundation
         var config = UserConfig()
         config.setClassStartsEarly(anchor: 3, true) // 2B ← class 3
         config.setClassStartsEarly(anchor: 4, true) // displaces class 3
-        #expect(config.plan(for: 2).b == .free)
+        #expect(config.plan(for: 2) == .standardClass(2))
         #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .classSlot(anchor: 4)))
     }
 
@@ -384,16 +472,17 @@ import Foundation
 
     // MARK: - Claim retraction on type changes
 
-    @Test func retractClassClaimsFreesAdjacentHalves() {
+    @Test func retractClassClaimsGivesBackAdjacentHalves() {
         var config = UserConfig()
         config.setClassExtended(anchor: 2, true)   // 3A ← class 2
         config.retractClassClaims(anchor: 2)
-        #expect(config.plan(for: 3).a == .free)
+        #expect(config.plan(for: 3) == PeriodPlan(a: .free, b: .classSlot(anchor: 3)))
 
         var backward = UserConfig()
         backward.setClassStartsEarly(anchor: 4, true) // 3B ← class 4
         backward.retractClassClaims(anchor: 4)
-        #expect(backward.plan(for: 3).b == .free)
+        // Nothing else is in 3, so it is a class again.
+        #expect(backward.plan(for: 3) == .standardClass(3))
         // Slots not pointing at the anchor stay untouched.
         #expect(backward.plan(for: 5) == .standardClass(5))
     }

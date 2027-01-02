@@ -68,7 +68,7 @@ import Foundation
         config.setClassLength(anchor: 5, .extendsForward) // class 5 runs 5 + 6A
         config.setPairedAdvisory(basePeriod: 5, advisoryHalf: .a)
         #expect(config.plan(for: 5) == PeriodPlan(a: .advisory, b: .lunch))
-        #expect(config.plan(for: 6) == PeriodPlan(a: .free, b: .free))
+        #expect(config.plan(for: 6) == .standardClass(6))
         #expect(config.classLength(anchor: 5) == .standard)
     }
 

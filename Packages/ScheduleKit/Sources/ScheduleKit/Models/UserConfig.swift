@@ -64,8 +64,9 @@ public struct SplitAssignment: Codable, Equatable, Hashable, Sendable {
 
 public struct UserConfig: Equatable, Sendable {
     public static let periodRange = 1...8
-    /// The periods a lunch wave (and thus advisory) can occupy.
-    public static let advisoryPeriods = 4...6
+    public static let lunchPeriods = 4...6
+    /// Advisory is always paired with lunch.
+    public static let advisoryPeriods = lunchPeriods
 
     /// The single source of truth for the student's day: what each half of
     /// each numbered period holds. Sparse — a missing entry means a
@@ -188,32 +189,70 @@ public struct UserConfig: Equatable, Sendable {
         return .standard
     }
 
+    /// The lengths the class anchored at `anchor` can run for.
+    public func classLengths(anchor: Int) -> [ClassLength] {
+        var lengths = [ClassLength.standard]
+        if anchor < Self.periodRange.upperBound,
+           classLengthBlocker(anchor: anchor, .extendsForward) == nil { lengths.append(.extendsForward) }
+        if anchor > Self.periodRange.lowerBound,
+           classLengthBlocker(anchor: anchor, .startsEarly) == nil { lengths.append(.startsEarly) }
+        return lengths
+    }
+
+    /// The lunch or advisory that keeps the class anchored at `anchor` from
+    /// running for `length`: advisory, or a lunch living exactly in the
+    /// claimed half. Only a full lunch in periods 4–6 can shrink to make way.
+    /// Nil past the ends of the day too: `classLengths` has what can be chosen.
+    public func classLengthBlocker(anchor: Int, _ length: ClassLength) -> HalfSlotAssignment? {
+        guard length != .standard, classLength(anchor: anchor) != length else { return nil }
+        let (period, half): (Int, Half) = length == .extendsForward ? (anchor + 1, .a) : (anchor - 1, .b)
+        guard Self.periodRange.contains(period) else { return nil }
+        let plan = plan(for: period)
+        let slot = plan.slot(half)
+        if slot == .advisory { return .advisory }
+        if slot == .lunch && (!Self.lunchPeriods.contains(period) || !plan.isUniform) { return .lunch }
+        return nil
+    }
+
     /// The one entry point for changing a class's length. Retracting a claim
-    /// settles the vacated half sensibly: a leftover lunch expands to the
-    /// whole period (ready for the advisory toggle), a leftover free half
-    /// restores the neighbor's full class (or leaves a fully free period
-    /// free). Extending displaces a phantom own-class leftover to free and
-    /// retracts any onward claims the displaced class held.
+    /// settles the vacated half sensibly: a leftover lunch in periods 4–6
+    /// expands to the whole period (ready for advisory), a leftover free half
+    /// restores the neighbor's full class. Extending displaces a phantom
+    /// own-class leftover to free and retracts any onward claims the
+    /// displaced class held.
     public mutating func setClassLength(anchor: Int, _ new: ClassLength) {
         guard Self.periodRange.contains(anchor), classLength(anchor: anchor) != new else { return }
 
         let next = anchor + 1
+        let previous = anchor - 1
+        // Changing a neighboring class must not resize an older lunch.
+        // Check before giving up any half the class already occupies.
+        if let lunch, lunch.choice == .full, !Self.lunchPeriods.contains(lunch.basePeriod) {
+            if new == .extendsForward && lunch.basePeriod == next { return }
+            if new == .startsEarly && lunch.basePeriod == previous { return }
+        }
         if Self.periodRange.contains(next), plan(for: next).a == .classSlot(anchor: anchor) {
             setClassExtended(anchor: anchor, false)
             switch plan(for: next).b {
             case .free:
                 setPlan(.standardClass(next), for: next)
-            case .lunch:
+            case .lunch where Self.lunchPeriods.contains(next):
                 lunch = SplitAssignment(basePeriod: next, choice: .full)
+            case .lunch:
+                setSlot(period: next, half: .a, to: .free)
+            case .classSlot(let other) where other != next:
+                // The class after it has the other half, so no whole class is left.
+                setSlot(period: next, half: .a, to: .free)
             default:
                 break
             }
         }
-        let previous = anchor - 1
         if Self.periodRange.contains(previous), plan(for: previous).b == .classSlot(anchor: anchor) {
             setClassStartsEarly(anchor: anchor, false)
-            if plan(for: previous).a == .lunch {
+            if Self.lunchPeriods.contains(previous), plan(for: previous).a == .lunch {
                 lunch = SplitAssignment(basePeriod: previous, choice: .full)
+            } else if plan(for: previous).a == .free {
+                setPlan(.standardClass(previous), for: previous)
             }
         }
 
@@ -245,9 +284,10 @@ public struct UserConfig: Equatable, Sendable {
         }
     }
 
-    /// Frees every adjacent half still pointing at `anchor` — used when the
-    /// anchor period stops being a class (turned into lunch or free) so its
-    /// 1½-period claims don't dangle.
+    /// Gives back every adjacent half still pointing at `anchor` — used when
+    /// the anchor period stops being a class (turned into lunch or free) so
+    /// its 1½-period claims don't dangle. A period left with nothing in it is
+    /// its own class again: nobody said it was free.
     public mutating func retractClassClaims(anchor: Int) {
         let claim = HalfSlotAssignment.classSlot(anchor: anchor)
         for period in [anchor - 1, anchor + 1] where Self.periodRange.contains(period) {
@@ -255,7 +295,8 @@ public struct UserConfig: Equatable, Sendable {
             var changed = false
             if plan.a == claim { plan.a = .free; changed = true }
             if plan.b == claim { plan.b = .free; changed = true }
-            if changed { setPlan(plan, for: period) }
+            guard changed else { continue }
+            setPlan(plan == PeriodPlan(a: .free, b: .free) ? .standardClass(period) : plan, for: period)
         }
     }
 

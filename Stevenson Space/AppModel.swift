@@ -37,6 +37,10 @@ final class AppModel {
     private(set) var studentID: StudentIDCard?
     private(set) var studentIDPhoto: UIImage?
     private(set) var studentIDPhotoHidden: Bool
+    /// True from a new install's first launch until the student finishes or
+    /// skips onboarding. Installs that were in use before it existed never are.
+    /// Nil for the moment a first launch takes to tell which of the two it is.
+    private(set) var needsOnboarding: Bool?
 
     // MARK: Derived
 
@@ -142,7 +146,18 @@ final class AppModel {
         updateCurrentState()
 
         scheduleDataReady = preparedScheduleData
-        if scheduleDataReady { reloadScheduleWidgets() }
+        if scheduleDataReady {
+            // Before the first sync, which is what tells a new install from
+            // one that was already in use.
+            needsOnboarding = store.needsOnboarding()
+            reloadScheduleWidgets()
+        } else {
+            // UIKit rarely reports protected data as available this early, so
+            // the deciding usually waits for the scene to become active. An
+            // answer already on record needs none, and every launch after the
+            // first has one.
+            needsOnboarding = store.recordedOnboardingNeed
+        }
 
         dayChangeObserver = NotificationCenter.default.addObserver(
             forName: .NSCalendarDayChanged, object: nil, queue: nil
@@ -505,6 +520,7 @@ final class AppModel {
         fetchMetadata = store.fetchMetadata
         lunchMenu = LunchMenuLoader.load(cachedData: store.cachedLunchMenuData)
         lunchFetchMetadata = store.lunchFetchMetadata
+        needsOnboarding = store.needsOnboarding()
         scheduleDataReady = true
         refreshDerived()
         rescheduleNotifications()
@@ -516,6 +532,14 @@ final class AppModel {
         timeTravelOffset = 0
         #endif
         refreshDerived()
+    }
+
+    // MARK: - Onboarding
+
+    func completeOnboarding() {
+        guard needsOnboarding == true else { return }
+        store.completeOnboarding()
+        needsOnboarding = false
     }
 
     // MARK: - Notifications
@@ -536,16 +560,19 @@ final class AppModel {
             updatePrefs { $0[keyPath: feature] = false }
             return
         }
-        Task {
-            let granted = await NotificationScheduler.shared.ensureAuthorization()
-            if granted {
-                notificationAuthDenied = false
-                updatePrefs { $0[keyPath: feature] = true }
-            } else {
-                notificationAuthDenied = true
-                updatePrefs { $0[keyPath: feature] = false }
-            }
+        Task { await enableNotificationFeatures([feature]) }
+    }
+
+    /// Asks for permission if it has never been asked for, then turns the
+    /// features on, or off if it was refused. Returns whether they are on.
+    @discardableResult
+    func enableNotificationFeatures(_ features: [WritableKeyPath<NotificationPrefs, Bool>]) async -> Bool {
+        let granted = await NotificationScheduler.shared.ensureAuthorization()
+        notificationAuthDenied = !granted
+        updatePrefs { prefs in
+            for feature in features { prefs[keyPath: feature] = granted }
         }
+        return granted
     }
 
     /// A fixed reference Monday run on `family` with the student's own classes,
@@ -564,10 +591,10 @@ final class AppModel {
     }
 
     func rescheduleNotifications() {
+        let prefs = self.prefs
         // Three days back let tomorrow's day off see the weekday before it
         // (Friday, for a Monday holiday); past alerts are dropped anyway.
-        let days = (-3..<14).map { timeline(for: today.advanced(by: $0)) }
-        let prefs = self.prefs
+        let days = prefs.anyEnabled ? (-3..<14).map { timeline(for: today.advanced(by: $0)) } : []
         let now = self.now()
         let timeFormat = config.timeFormat
         Task {

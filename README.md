@@ -48,7 +48,7 @@ Packages/StudentIDKit/         Student ID logic — no UI.
     StudentIDCard.swift        The model; its initializer is internal by design
     StudentIDPhotoStore.swift  The cropped headshot, on disk with complete file protection
   Tests/StudentIDKitTests/     Includes a Vision round-trip on rendered symbols
-Stevenson Space/               SwiftUI app target: Home, Lunch, ID, Settings
+Stevenson Space/               SwiftUI app target: onboarding, Home, Lunch, ID, Settings
 ScheduleWidgets/              Schedule and lunch widgets; Control Center controls
 ```
 
@@ -63,6 +63,103 @@ momentState(at: now, in: timeline) // instant → what's happening right now
 (never defaults to Standard) → bundled break ranges → weekend → Standard weekday
 (by design, not a guess). All date math in `America/Chicago` via calendar
 components — never `+24h` arithmetic (DST-safe).
+
+## First-run onboarding
+
+A new install opens on the last three seconds before a bell. The bell strikes,
+and the same light becomes every scene that follows until it lands on Home as
+the real countdown dial. Three scenes show what the app does, two make it the
+student's own, and four show where those classes turn up outside the app, before
+all four gather into a grid. The app works with no setup at all (the bell tables
+are bundled), so every answer only personalizes. It ends on Home, or on the ID
+tab if the student asked to add theirs. The bar at the top shows those as three
+stages: Discover, Personalize and Explore. **Skip**, there from the first frame,
+goes on to the next stage, or from the last one to the app.
+
+1. **The countdown** — the present moment during school, or a moment of the
+   next school day when school is out.
+2. **The day** — a bell schedule as curtains of light, one per period. Drag
+   across it to read each period's times, which it first does by itself; tap
+   another schedule to see it move.
+3. **The ID** — an invented barcode that the beam reads once by itself, or a
+   finger can scan, and an offer to open the ID tab at the end.
+4. **Lunch** — tap the world for 4th, 5th or 6th, then how much of it is lunch
+   and what the other half is. The answer is one `LunchPlacement` (ScheduleKit),
+   saved as it is chosen.
+5. **Classes** — type a name and pick a match from Stevenson's own courses
+   (`CourseCatalog` in ScheduleKit, which knows "apush" and "calc bc"), or keep
+   what was typed. The light forms the class's emoji. Rooms are optional, and any
+   period can be free, skipped or gone back to. **Next** on the keyboard goes on
+   to the next period and stays up; a swipe down puts it away.
+6. **Widgets** — a phone drawn in light: the widgets drop onto its Home Screen,
+   then it turns into the Lock Screen.
+7. **Controls** — where the three controls can go, on a phone of light again: they
+   land in Control Center, travel to the Lock Screen's corners, then the phone
+   turns to show its side, where they take turns on the Action button. Swipe to
+   put another one on it.
+8. **Siri** — a voice of light goes round five App Shortcut phrases with the app's
+   own answers. Asked for the student ID, it becomes the barcode.
+9. **Notifications** — a bell swings and rings as one drops in, over the same
+   choices as in Settings: how long before a class ends, and what time the night
+   before and the morning of a special day. The example is one the choice would
+   send. Tap the bell to ring it again.
+10. **The grid** — those four at once, a tile each. A tile shows its scene again,
+   which then leads back to the grid.
+
+Scenes 6 to 10 use `SampleClass`: the student's first named class, or 2nd period
+if they named none, a few minutes before its bell.
+
+It never asks for an account, a name, an email, or a location. Notification
+permission is requested only when a student taps **Turn on notifications**, and the
+student ID is left to its own tab because it needs a screenshot nobody has to
+hand. Settings → About → **Guided Setup** plays it all again.
+
+The light is one Metal view (`Features/Onboarding/Light/`) that stays up behind
+the scenes. `LightStage` decides what it should be and moves it there on its own
+clock; `OnboardingLight.metal` computes every mote's place from its number, so
+nothing is stored between frames; `LightRenderer` draws it, with half the motes
+in Low Power Mode or when the phone is hot. Labels laid over the light use the
+same coordinates as the shader, so a formation that moves there has to move in
+its scene too. The opening countdown is skipped for VoiceOver.
+
+With Reduce Motion on, the same show plays, sound and haptics included, but
+nothing travels, spins, zooms or blurs: each picture fades out where it was as
+the next fades in where it will be, and light only glows and shimmers in place.
+`LightStage.isCalm` and `motion(u)` in the shader are the switch. The App
+Store's Reduced Motion label depends on this, so a new effect needs a calm
+version too.
+
+`OnboardingFeel` plays the haptics, which swell as the light moves and land when
+it settles, and a synthesized bell: a soft C major chord. The bell obeys the
+silent switch and mixes with other audio; `playsSound` there turns it off for
+good without touching the haptics.
+
+Onboarding stands in for the tabs in `RootView` rather than covering them; the
+screens are in `Stevenson Space/Features/Onboarding/`. Whether it is still owed
+is one flag in the App Group store, `sk.onboardingCompleted`, decided the first
+time `SharedStore.needsOnboarding()` is asked: an install that already holds
+schedule data predates onboarding and is marked complete without seeing it, and
+a new one is marked as waiting before its first sync can make it look used. A
+widget link, a shortcut, or Siri asking for a screen hides onboarding for that
+session without completing it. A student ID survives a reinstall in the
+Keychain; onboarding still runs, without the offer to add one.
+
+**Testing a fresh install in the Simulator:** deleting the app is not enough.
+The Simulator keeps the App Group container, the Keychain, and the notification
+permission after an uninstall, so the reinstalled app looks like an existing
+install and skips onboarding. Clear them by hand, then install and launch:
+
+```sh
+xcrun simctl uninstall <device> space.stevenson.ios
+xcrun simctl shutdown <device>
+find ~/Library/Developer/CoreSimulator/Devices/<device>/data/Containers/Shared/AppGroup \
+  -name group.space.stevenson.shared.plist -delete
+xcrun simctl boot <device>
+xcrun simctl keychain <device> reset   # skip this to keep a saved student ID
+```
+
+The notification permission is not reset by any of this; use a simulator that
+has never been asked to see the system prompt.
 
 ## The Home tab
 
@@ -205,6 +302,8 @@ deadline. Future timestamps cannot suppress a reminder after a clock correction.
 - Logic tests (fast, no simulator): `swift test --package-path Packages/ScheduleKit`
   and `swift test --package-path Packages/StudentIDKit`
 - App build: `xcodebuild -scheme "Stevenson Space" -destination 'generic/platform=iOS Simulator' build`
+  Onboarding's shader needs Xcode's Metal Toolchain, a separate download:
+  `xcodebuild -downloadComponent MetalToolchain`.
 - **Time travel**: DEBUG builds have a Developer section in Settings — jump the
   app clock to any instant or use one-tap scenarios (Late Arrival, async
   days, breaks…). A purple banner shows whenever the clock is shifted.

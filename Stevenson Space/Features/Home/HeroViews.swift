@@ -90,6 +90,7 @@ struct CountdownDial: View {
 /// out can scrub the collapse; Home ties it to the scroll position.
 struct HeroSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(SceneNavigation.self) private var navigation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 0 is the full hero and 1 the pill.
@@ -241,6 +242,12 @@ struct HeroSection: View {
                 ringWidth: morph.ringWidth,
                 digitsOpacity: reduceMotion ? 1 : 1 - ramp(Phase.dialDigitsOut),
                 labelOpacity: reduceMotion ? 1 : 1 - ramp(Phase.dialLabelOut))
+                // Where onboarding's last bell lands its light.
+                .onGeometryChange(for: CGRect.self) { geometry in
+                    geometry.frame(in: .global)
+                } action: { frame in
+                    if navigation.isOnboardingLanding { navigation.homeDialFrame = frame }
+                }
                 .overlay {
                     // The pill's icon, held at its own size inside the shrinking ring.
                     Image(systemName: pillIcon)
