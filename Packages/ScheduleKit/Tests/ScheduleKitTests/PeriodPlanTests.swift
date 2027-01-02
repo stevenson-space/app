@@ -333,6 +333,43 @@ import Foundation
         }
     }
 
+    @Test func classLengthsLeaveOutWhatTheDayHasNoRoomFor() {
+        #expect(UserConfig().classLengths(anchor: 1) == [.standard, .extendsForward])
+        #expect(UserConfig().classLengths(anchor: 7) == [.standard, .extendsForward, .startsEarly])
+        #expect(UserConfig().classLengths(anchor: 8) == [.standard, .startsEarly])
+
+        // A full lunch in 4–6 can shrink; a half lunch, an older one, or advisory can't.
+        let full = UserConfig(lunch: SplitAssignment(basePeriod: 5, choice: .full))
+        #expect(full.classLengths(anchor: 4) == [.standard, .extendsForward, .startsEarly])
+        let half = UserConfig(lunch: SplitAssignment(basePeriod: 5, choice: .a))
+        #expect(half.classLengths(anchor: 4) == [.standard, .startsEarly])
+        #expect(half.classLengthBlocker(anchor: 4, .extendsForward) == .lunch)
+        let older = UserConfig(lunch: SplitAssignment(basePeriod: 3, choice: .full))
+        #expect(older.classLengths(anchor: 4) == [.standard, .extendsForward])
+        var freshman = UserConfig()
+        freshman.setPairedAdvisory(basePeriod: 5, advisoryHalf: .b)
+        #expect(freshman.classLengths(anchor: 6) == [.standard, .extendsForward])
+        #expect(freshman.classLengthBlocker(anchor: 6, .startsEarly) == .advisory)
+    }
+
+    /// Whatever lengths are tried along the way, one period is where it started.
+    @Test(arguments: UserConfig.lunchPeriods) func goingBackToOnePeriodRestoresTheDay(lunch: Int) {
+        let start = UserConfig(lunch: SplitAssignment(basePeriod: lunch, choice: .full))
+        for anchor in UserConfig.periodRange where anchor != lunch {
+            for first in start.classLengths(anchor: anchor) {
+                var config = start
+                config.setClassLength(anchor: anchor, first)
+                for second in config.classLengths(anchor: anchor) {
+                    var changed = config
+                    changed.setClassLength(anchor: anchor, second)
+                    #expect(changed.classLength(anchor: anchor) == second)
+                    changed.setClassLength(anchor: anchor, .standard)
+                    #expect(changed == start, "\(anchor): \(first), \(second)")
+                }
+            }
+        }
+    }
+
     @Test func retractingABackwardClassExpandsAdjacentHalfLunch() {
         var config = UserConfig()
         config.lunch = SplitAssignment(basePeriod: 4, choice: .a)

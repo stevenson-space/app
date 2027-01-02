@@ -9,6 +9,7 @@ struct ClassesScene: View {
     @Environment(AppModel.self) private var model
     @Environment(OnboardingFlow.self) private var flow
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -207,57 +208,135 @@ struct ClassesScene: View {
         .padding(.horizontal, 24)
     }
 
-    /// What else there is to say about the period: that it is free, or the room.
+    /// What else there is to say about the period: that it is free, or the room
+    /// and how long the class runs.
     private func options(_ slot: ClassSlot, slots: [ClassSlot]) -> some View {
+        // Half a class, left over by an older lunch, can't run longer.
+        let hasLength = !isFree(slot) && slot.half == nil
+        // All three are too wide for the smallest phone in larger text, or on its side.
+        let isStacked = dynamicTypeSize >= .xxLarge || verticalSizeClass == .compact
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Button { free(slot, slots: slots) } label: {
-                Text("Free period")
-                    .fontWeight(.medium)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(OnboardingChoiceStyle(isSelected: isFree(slot)))
-            .accessibilityAddTraits(isFree(slot) ? .isSelected : [])
-            .allowsHitTesting(isReady)
-            if !isFree(slot) {
-                // A vertical field has no width of its own, so it takes that of its text.
-                Text(room.isEmpty ? "+ Room" : room)
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                    .hidden()
-                    .overlay {
-                        // Reads as a button until it is tapped, and as a placeholder from then on.
-                        TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white.opacity(focus == .room ? 0.5 : 1)),
-                                  axis: .vertical)
-                            .fontWeight(.medium)
-                            .lineLimit(1)
-                            .foregroundStyle(.white)
-                            .tint(.white)
-                            .multilineTextAlignment(.center)
-                            .submitLabel(.next)
-                            .onSubmit { advance(to: next(after: slot, in: slots), slots: slots) }
-                            .onReturn(in: $room) { advance(to: next(after: slot, in: slots), slots: slots) }
-                            .focused($focus, equals: .room)
-                            .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
-                            // Room for the cursor.
-                            .padding(.horizontal, -12)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(minWidth: 88, minHeight: 44)
-                    .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
-                    .overlay {
-                        if contrast == .increased {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.7))
+        return VStack(spacing: 8) {
+            layout {
+                Button { free(slot, slots: slots) } label: {
+                    Text("Free period")
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(OnboardingChoiceStyle(isSelected: isFree(slot)))
+                // A long room is what gives way.
+                .layoutPriority(1)
+                .accessibilityAddTraits(isFree(slot) ? .isSelected : [])
+                .allowsHitTesting(isReady)
+                if !isFree(slot) {
+                    // A vertical field has no width of its own, so it takes that of its text.
+                    // Once it is typed, the text stands in for the field, which
+                    // would show only the end of a long one.
+                    Text(room.isEmpty ? "+ Room" : room)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .foregroundStyle(.white)
+                        .opacity(showsRoomText ? 1 : 0)
+                        .accessibilityHidden(true)
+                        .overlay {
+                            // Reads as a button until it is tapped, and as a placeholder from then on.
+                            TextField("", text: $room, prompt: Text("+ Room").foregroundStyle(.white.opacity(focus == .room ? 0.5 : 1)),
+                                      axis: .vertical)
+                                .fontWeight(.medium)
+                                .lineLimit(1)
+                                .foregroundStyle(showsRoomText ? .clear : .white)
+                                .tint(.white)
+                                .multilineTextAlignment(.center)
+                                .submitLabel(.next)
+                                .onSubmit { advance(to: next(after: slot, in: slots), slots: slots) }
+                                .onReturn(in: $room) { advance(to: next(after: slot, in: slots), slots: slots) }
+                                .focused($focus, equals: .room)
+                                .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period room")
+                                // Room for the cursor.
+                                .padding(.horizontal, -12)
                         }
-                    }
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .room }
+                        .padding(.horizontal, 16)
+                        .frame(minWidth: 88, minHeight: 44)
+                        .background(.white.opacity(0.13), in: .rect(cornerRadius: 18, style: .continuous))
+                        .overlay {
+                            if contrast == .increased {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.7))
+                            }
+                        }
+                        .contentShape(.rect)
+                        .onTapGesture { focus = .room }
+                }
+                if hasLength, !isStacked { lengthMenu(slot) }
             }
+            // Out of the way of the keyboard, as the day so far is.
+            if hasLength, isStacked, focus == nil { lengthMenu(slot) }
         }
         .font(.subheadline)
+        .padding(.horizontal, 16)
     }
+
+    /// How long the class runs: its period, or half of one next door as well.
+    private func lengthMenu(_ slot: ClassSlot) -> some View {
+        let config = model.config
+        let length = config.classLength(anchor: slot.period)
+        return Menu {
+            ForEach(config.classLengths(anchor: slot.period), id: \.self) { choice in
+                Toggle(isOn: Binding(get: { choice == length }, set: { _ in setLength(choice, of: slot) })) {
+                    Text(title(of: choice, at: slot.period))
+                    if let effect = effect(of: choice, on: slot) { Text(effect) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title(of: length, at: slot.period))
+                    .fontWeight(.medium)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.68))
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            // A menu keeps the width it had when its title changes, and cuts it short.
+            .fixedSize()
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(OnboardingChoiceStyle())
+        .accessibilityLabel("\(PeriodID.ordinal(slot.period)) period length")
+        .accessibilityValue(title(of: length, at: slot.period))
+        .allowsHitTesting(isReady)
+    }
+
+    private func title(of length: ClassLength, at period: Int) -> String {
+        switch length {
+        case .standard: "1 period"
+        case .extendsForward: "\(period)A–\(period + 1)A"
+        case .startsEarly: "\(period - 1)B–\(period)B"
+        }
+    }
+
+    /// When the class would meet, and where lunch goes if it has to move over.
+    private func effect(of length: ClassLength, on slot: ClassSlot) -> String? {
+        var config = model.config
+        config.setClassLength(anchor: slot.period, length)
+        guard let meeting = ClassSlot.all(in: config, catalog: model.catalog).first(where: { $0.period == slot.period })
+        else { return nil }
+        let times = TimeDisplay.range(meeting.start, meeting.end, config.timeFormat)
+        guard let lunch = config.lunch, lunch != model.config.lunch else { return times }
+        return times + " · lunch in \(lunch.basePeriod)" + (lunch.choice == .full ? "" : lunch.choice.rawValue)
+    }
+
+    private func setLength(_ length: ClassLength, of slot: ClassSlot) {
+        guard length != model.config.classLength(anchor: slot.period) else { return }
+        // What has been typed goes with it.
+        save()
+        keepWhole(slot.period)
+        flow.feel.tick()
+        model.updateConfig { $0.setClassLength(anchor: slot.period, length) }
+    }
+
+    private var showsRoomText: Bool { focus != .room && !room.isEmpty }
 
     private func isFree(_ slot: ClassSlot) -> Bool { slot.isFree(in: model.config) }
 
@@ -408,7 +487,7 @@ struct ClassesScene: View {
                     self.number(number, fill: .clear,
                                 ink: isLunch ? Color(red: 0.94, green: 0.72, blue: 0.29) : .white.opacity(0.5), isCurrent: false)
                         .accessibilityElement()
-                        .accessibilityLabel("\(PeriodID.ordinal(number)) period" + (isLunch ? ", lunch" : ""))
+                        .accessibilityLabel("\(PeriodID.ordinal(number)) period, " + (isLunch ? "lunch" : "part of a longer class"))
                 }
             }
         }
@@ -514,8 +593,8 @@ struct ClassesScene: View {
         ignite(ScheduleStyle.emoji(for: .free, name: nil), slots: slots)
     }
 
-    /// Makes a free period the class it was, with the half it ran into next door
-    /// unless something else has that now.
+    /// Makes a free period the class it was, as long as it was unless something
+    /// else has the half it ran into.
     private func restoreClass(_ period: Int, in config: inout UserConfig) {
         let own = HalfSlotAssignment.classSlot(anchor: period)
         if let freedHalf = flow.freedHalves[period] {
@@ -523,14 +602,19 @@ struct ClassesScene: View {
         } else {
             config.freePeriods.remove(period)
         }
-        switch flow.freedLengths[period] {
-        case .extendsForward where config.plan(for: period + 1).a == .free:
-            config.setSlot(period: period + 1, half: .a, to: own)
-        case .startsEarly where config.plan(for: period - 1).b == .free:
-            config.setSlot(period: period - 1, half: .b, to: own)
-        default:
-            break
+        guard let length = flow.freedLengths[period], length != .standard else { return }
+        let neighbor = length == .extendsForward ? period + 1 : period - 1
+        let plan = config.plan(for: neighbor)
+        if plan.isStandardClass(for: neighbor) || plan.slot(length == .extendsForward ? .a : .b) == .free {
+            config.setClassLength(anchor: period, length)
         }
+    }
+
+    /// The period has an answer of its own, so a freed class that ran into it
+    /// doesn't take half of it back.
+    private func keepWhole(_ period: Int) {
+        if flow.freedLengths[period - 1] == .extendsForward { flow.freedLengths[period - 1] = .standard }
+        if flow.freedLengths[period + 1] == .startsEarly { flow.freedLengths[period + 1] = .standard }
     }
 
     private func forgetFreed(_ period: Int) {
@@ -576,6 +660,7 @@ struct ClassesScene: View {
         guard typedName != nil || !isCurrentlyFree else { return }
         let key = PeriodID.period(period).storageKey
         var details = model.config.customizations[key] ?? PeriodCustomization()
+        let isNewName = typedName != nil && typedName != details.name
         details.name = typedName
         details.room = room.nilIfBlank
         let isNamed = details.name != nil && isCurrentlyFree
@@ -586,6 +671,7 @@ struct ClassesScene: View {
             config.customizations[key] = details.isEmpty ? nil : details
         }
         if isNamed { forgetFreed(period) }
+        if isNewName { keepWhole(period) }
     }
 }
 

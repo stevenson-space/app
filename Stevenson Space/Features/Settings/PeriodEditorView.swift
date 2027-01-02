@@ -340,37 +340,21 @@ struct BlockEditSheet: View {
         model.config.classLength(anchor: number)
     }
 
-    /// Extension is blocked by advisory, or by a lunch living exactly in the
-    /// claimed half. Only a full lunch in periods 4–6 can shrink to make way.
-    private func blocker(inPeriod period: Int, half: Half) -> HalfSlotAssignment? {
-        guard UserConfig.periodRange.contains(period) else { return nil }
-        let plan = model.config.plan(for: period)
-        let slot = plan.slot(half)
-        if slot == .advisory { return .advisory }
-        if slot == .lunch && (!UserConfig.lunchPeriods.contains(period) || !plan.isUniform) { return .lunch }
-        return nil
-    }
-
     @ViewBuilder
     private var lengthSection: some View {
-        let forwardBlocker = number < UserConfig.periodRange.upperBound
-            ? (currentLength == .extendsForward ? nil : blocker(inPeriod: number + 1, half: .a))
-            : nil
-        let backwardBlocker = number > UserConfig.periodRange.lowerBound
-            ? (currentLength == .startsEarly ? nil : blocker(inPeriod: number - 1, half: .b))
-            : nil
-        let canForward = number < UserConfig.periodRange.upperBound && forwardBlocker == nil
-        let canBackward = number > UserConfig.periodRange.lowerBound && backwardBlocker == nil
+        let forwardBlocker = model.config.classLengthBlocker(anchor: number, .extendsForward)
+        let backwardBlocker = model.config.classLengthBlocker(anchor: number, .startsEarly)
+        let lengths = model.config.classLengths(anchor: number)
 
         Section {
             Picker("Length", selection: Binding(
                 get: { currentLength },
                 set: { applyLength($0) })) {
                 Text("1 period").tag(ClassLength.standard)
-                if canForward {
+                if lengths.contains(.extendsForward) {
                     Text("1½ — runs into \(number + 1)A").tag(ClassLength.extendsForward)
                 }
-                if canBackward {
+                if lengths.contains(.startsEarly) {
                     Text("1½ — starts in \(number - 1)B").tag(ClassLength.startsEarly)
                 }
             }

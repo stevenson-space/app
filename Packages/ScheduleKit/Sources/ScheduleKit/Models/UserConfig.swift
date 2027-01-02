@@ -189,6 +189,31 @@ public struct UserConfig: Equatable, Sendable {
         return .standard
     }
 
+    /// The lengths the class anchored at `anchor` can run for.
+    public func classLengths(anchor: Int) -> [ClassLength] {
+        var lengths = [ClassLength.standard]
+        if anchor < Self.periodRange.upperBound,
+           classLengthBlocker(anchor: anchor, .extendsForward) == nil { lengths.append(.extendsForward) }
+        if anchor > Self.periodRange.lowerBound,
+           classLengthBlocker(anchor: anchor, .startsEarly) == nil { lengths.append(.startsEarly) }
+        return lengths
+    }
+
+    /// The lunch or advisory that keeps the class anchored at `anchor` from
+    /// running for `length`: advisory, or a lunch living exactly in the
+    /// claimed half. Only a full lunch in periods 4–6 can shrink to make way.
+    /// Nil past the ends of the day too: `classLengths` has what can be chosen.
+    public func classLengthBlocker(anchor: Int, _ length: ClassLength) -> HalfSlotAssignment? {
+        guard length != .standard, classLength(anchor: anchor) != length else { return nil }
+        let (period, half): (Int, Half) = length == .extendsForward ? (anchor + 1, .a) : (anchor - 1, .b)
+        guard Self.periodRange.contains(period) else { return nil }
+        let plan = plan(for: period)
+        let slot = plan.slot(half)
+        if slot == .advisory { return .advisory }
+        if slot == .lunch && (!Self.lunchPeriods.contains(period) || !plan.isUniform) { return .lunch }
+        return nil
+    }
+
     /// The one entry point for changing a class's length. Retracting a claim
     /// settles the vacated half sensibly: a leftover lunch in periods 4–6
     /// expands to the whole period (ready for advisory), a leftover free half
